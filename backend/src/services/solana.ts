@@ -14,6 +14,7 @@ import {
   TOKEN_PROGRAM_ID,
 } from '@solana/spl-token';
 import bs58 from 'bs58';
+import nacl from 'tweetnacl';
 import type { AppConfig } from '../config.js';
 import { HeliusClient } from '../clients/helius.js';
 import { HttpError } from '../errors.js';
@@ -76,6 +77,21 @@ export function token2022Extensions(data: Buffer): string[] {
 export function programKind(programId: PublicKey): TokenProgramKind {
   if (programId.equals(TOKEN_2022_PROGRAM_ID)) return 'token-2022';
   return 'spl-token';
+}
+
+
+function readCompactU16(raw: Buffer, offset: number): { value: number; offset: number } {
+  let value = 0;
+  let shift = 0;
+  let position = offset;
+  for (;;) {
+    if (position >= raw.length || shift > 14) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'transaction compact encoding is invalid');
+    const byte = raw[position++];
+    value |= (byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) break;
+    shift += 7;
+  }
+  return { value, offset: position };
 }
 
 export class SolanaService {
@@ -219,12 +235,32 @@ export class SolanaService {
     };
   }
 
-  signatureForTransaction(transactionBase64: string): string {
+  validateOwnerSignedTransaction(transactionBase64: string, owner: string): string {
     const raw = Buffer.from(transactionBase64, 'base64');
     if (raw.length < 66 || raw.length > 10_000) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction payload is missing or oversized');
-    if ((raw[0] & 0x80) !== 0) throw new HttpError(400, 'UNSUPPORTED_SIGNATURE_COUNT', 'transactions with extended compact signature counts are not supported');
-    if (raw[0] < 1) throw new HttpError(400, 'UNSIGNED_TRANSACTION', 'signed transaction payload does not contain a signature');
-    return bs58.encode(raw.subarray(1, 65));
+    const signatureCount = readCompactU16(raw, 0);
+    if (signatureCount.value < 1) throw new HttpError(400, 'UNSIGNED_TRANSACTION', 'signed transaction payload does not contain a signature');
+    const messageOffset = signatureCount.offset + signatureCount.value * 64;
+    if (raw.length <= messageOffset + 5) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction message is missing or truncated');
+    const firstSignature = raw.subarray(signatureCount.offset, signatureCount.offset + 64);
+    const versioned = (raw[messageOffset] & 0x80) !== 0;
+    const headerOffset = messageOffset + (versioned ? 1 : 0);
+    const requiredSignatures = raw[headerOffset];
+    if (!requiredSignatures) throw new HttpError(400, 'INVALID_TRANSACTION_HEADER', 'transaction has no required signers');
+    const accountCount = readCompactU16(raw, headerOffset + 3);
+    if (accountCount.value < 1 || raw.length < accountCount.offset + 32) {
+      throw new HttpError(400, 'INVALID_TRANSACTION_ACCOUNTS', 'transaction account keys are missing or truncated');
+    }
+    const feePayer = raw.subarray(accountCount.offset, accountCount.offset + 32);
+    const ownerKey = new PublicKey(owner).toBytes();
+    if (!Buffer.from(feePayer).equals(Buffer.from(ownerKey))) {
+      throw new HttpError(403, 'TRANSACTION_OWNER_MISMATCH', 'authenticated wallet is not the transaction fee payer');
+    }
+    const message = raw.subarray(messageOffset);
+    if (!nacl.sign.detached.verify(new Uint8Array(message), new Uint8Array(firstSignature), ownerKey)) {
+      throw new HttpError(403, 'TRANSACTION_SIGNATURE_INVALID', 'first transaction signature does not verify for the authenticated wallet');
+    }
+    return bs58.encode(firstSignature);
   }
 
   async submitTransaction(transactionBase64: string, network: Network): Promise<string> {

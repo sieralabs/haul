@@ -37,6 +37,7 @@ class HaulRepository(
     private val lastActiveAddressKey = stringPreferencesKey("last_active_address")
     private val sessionTokenKey = stringPreferencesKey("session_token")
     private val pendingReceiptKey = stringPreferencesKey("pending_receipt_requests")
+    private val legacyPendingReceiptKey = stringPreferencesKey("pending_receipt_request")
     private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
     private val pendingSignedTransactionsKey = stringPreferencesKey("pending_signed_transactions")
 
@@ -45,9 +46,11 @@ class HaulRepository(
     val lastActiveAddress: Flow<String?> = appContext.haulDataStore.data.map { it[lastActiveAddressKey] }
     val sessionToken: Flow<String?> = appContext.haulDataStore.data.map { it[sessionTokenKey] }
     val pendingReceiptRequests: Flow<List<ReceiptRequest>> = appContext.haulDataStore.data.map { prefs ->
-        prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+        val current = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }
+        val legacy = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }
+        (current + legacy).mapNotNull { encoded ->
             runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-        }
+        }.distinctBy { it.signature }
     }
 
     suspend fun setWatchAddress(address: String?) {
@@ -93,6 +96,7 @@ class HaulRepository(
             val existing = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
                 runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
             }.filterNot { it.signature == request.signature }
+            prefs.remove(legacyPendingReceiptKey)
             prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
         }
     }

@@ -74,13 +74,14 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   function hideWalletOnlyInventoryState<T>(payload: T): T {
     const value = payload as { accounts?: Array<Record<string, unknown>> };
     if (!value || !Array.isArray(value.accounts)) return payload;
-    return {
-      ...value,
-      accounts: value.accounts.map((account) => {
-        if (account.exclusionReason !== 'pinned by user') return { ...account, pinned: false };
-        return { ...account, pinned: false, excluded: false, exclusionReason: null };
-      }),
-    } as T;
+    const accounts: Array<Record<string, unknown>> = value.accounts.map((account) => {
+      if (account.exclusionReason !== 'pinned by user') return { ...account, pinned: false };
+      return { ...account, pinned: false, excluded: false, exclusionReason: null };
+    });
+    const reclaimableLamports = accounts
+      .filter((account) => account.excluded !== true && account.state !== 'frozen')
+      .reduce((sum, account) => sum + Number(account.lamports ?? 0), 0);
+    return { ...value, accounts, reclaimableLamports, reclaimableSol: reclaimableLamports / 1_000_000_000 } as T;
   }
 
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -232,7 +233,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       transactionBase64: z.string().min(64).max(14_000),
     }).parse(request.body);
     requireWalletSession(request, body.owner, body.network);
-    const expectedSignature = solana.signatureForTransaction(body.transactionBase64);
+    const expectedSignature = solana.validateOwnerSignedTransaction(body.transactionBase64, body.owner);
     db.recordSubmittedTransaction(expectedSignature, body.owner, body.network);
     const signature = await solana.submitTransaction(body.transactionBase64, body.network);
     if (signature !== expectedSignature) throw new HttpError(409, 'SUBMIT_SIGNATURE_MISMATCH', 'submitted transaction signature did not match the signed payload');

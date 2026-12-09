@@ -312,7 +312,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation = scopeGeneration
         val key = scopeKey()
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
-        performAction {
+        performAction(generation, key) {
             val plan = repository.prepareBurnClose(owner, state.network, tokenAccounts, allowNonZeroBurn)
             if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(burnPlan = plan, sellPreparation = null) }
@@ -342,7 +342,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation = scopeGeneration
         val key = scopeKey()
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
-        performAction {
+        performAction(generation, key) {
             val preparation = repository.prepareSell(owner, state.network, token.mint, token.balanceRaw, token.tokenAccount)
             if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(sellPreparation = preparation, burnPlan = null) }
@@ -356,7 +356,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val owner = state.connectedAddress ?: return@launch
         val generation = scopeGeneration
         val key = scopeKey()
-        performAction {
+        performAction(generation, key) {
             val signed = signTransaction(host, plan.transactionBase64)
             val signature = signed.signature
             val request = ReceiptRequest(
@@ -371,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.savePendingReceipt(request)
             repository.savePendingSignedTransaction(signature, signed.transactionBase64)
             submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
-            _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
+            if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
             val reconciled = reconcileReceipt(receipt)
             if (reconciled.status != "pending") {
@@ -392,7 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val owner = state.connectedAddress ?: return@launch
         val generation = scopeGeneration
         val key = scopeKey()
-        performAction {
+        performAction(generation, key) {
             val signed = signTransaction(host, preparation.transactionBase64)
             val signature = signed.signature
             val request = ReceiptRequest(
@@ -406,7 +406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.savePendingReceipt(request)
             repository.savePendingSignedTransaction(signature, signed.transactionBase64)
             submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
-            _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
+            if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
             val reconciled = reconcileReceipt(receipt)
             if (reconciled.status != "pending") {
@@ -425,7 +425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val address = _uiState.value.activeAddress ?: return@launch
         val generation = scopeGeneration
         val key = scopeKey()
-        performAction {
+        performAction(generation, key) {
             val genesis = repository.genesis(address)
             if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(genesis = genesis) }
@@ -437,7 +437,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val address = _uiState.value.activeAddress ?: return@launch
         val generation = scopeGeneration
         val key = scopeKey()
-        performAction {
+        performAction(generation, key) {
             val skr = repository.skr(address)
             if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(skr = skr) }
@@ -525,22 +525,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun performAction(action: suspend () -> String?) {
+    private suspend fun performAction(generation: Long? = null, key: String? = null, action: suspend () -> String?) {
+        fun appliesToCurrentScope() = generation == null || key == null || isCurrentScope(generation, key)
         _uiState.update { it.copy(isActionLoading = true, message = null, error = null) }
         try {
             val message = action()
-            _uiState.update { it.copy(message = message) }
+            if (appliesToCurrentScope()) _uiState.update { it.copy(message = message) }
         } catch (error: Exception) {
-            val message = error.userMessage()
-            val apiCode = (error as? ApiException)?.code
-            if (apiCode in setOf("SIWS_REQUIRED", "SESSION_WALLET_MISMATCH", "SESSION_NETWORK_MISMATCH") || message.contains("session", ignoreCase = true) && message.contains("match", ignoreCase = true)) {
-                repository.setSessionToken(null)
-                _uiState.update { it.copy(isSessionVerified = false, error = "Wallet verification expired or changed. Tap Verify, then retry the action.") }
-            } else {
-                _uiState.update { it.copy(error = message) }
+            if (appliesToCurrentScope()) {
+                val message = error.userMessage()
+                val apiCode = (error as? ApiException)?.code
+                if (apiCode in setOf("SIWS_REQUIRED", "SESSION_WALLET_MISMATCH", "SESSION_NETWORK_MISMATCH") || message.contains("session", ignoreCase = true) && message.contains("match", ignoreCase = true)) {
+                    repository.setSessionToken(null)
+                    _uiState.update { it.copy(isSessionVerified = false, error = "Wallet verification expired or changed. Tap Verify, then retry the action.") }
+                } else {
+                    _uiState.update { it.copy(error = message) }
+                }
             }
         } finally {
-            _uiState.update { it.copy(isActionLoading = false) }
+            if (appliesToCurrentScope()) _uiState.update { it.copy(isActionLoading = false) }
         }
     }
 

@@ -23,6 +23,10 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
         val address = repository.lastActiveAddress.first() ?: repository.watchAddress.first() ?: return Result.success()
         fun eventKey(event: com.sieralabs.haul.data.api.InboundEventDto) = "${event.signature}:${event.instructionIndex}:${event.tokenAccount}"
         val cachedBeforeRefresh = repository.cachedInventory(address, network)
+        if (repository.notificationCursor(address, network) == null && cachedBeforeRefresh != null) {
+            val baselineKeys = cachedBeforeRefresh.inboundEvents.map(::eventKey).toSet()
+            repository.saveNotificationCursor(address, network, baselineKeys)
+        }
         val after = runCatching { repository.refreshInventory(address, network, true) }.getOrNull() ?: return Result.retry()
         val currentKeys = after.inboundEvents.map(::eventKey).toSet()
         val cursor = repository.notificationCursor(address, network)
