@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import com.funkatronics.encoders.Base58
 import com.sieralabs.haul.data.HaulRepository
 import com.sieralabs.haul.data.api.BurnClosePlanDto
 import com.sieralabs.haul.data.api.GenesisLaneDto
@@ -15,25 +14,27 @@ import com.sieralabs.haul.data.api.InventoryResponseDto
 import com.sieralabs.haul.data.api.ReceiptDto
 import com.sieralabs.haul.data.api.ReceiptRequest
 import com.sieralabs.haul.data.api.SellPreparationDto
+import com.sieralabs.haul.data.api.SiwsVerifyRequest
 import com.sieralabs.haul.data.api.SkrPanelDto
 import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
 import com.solanamobile.seekerconnect.SeekerConnectException
+import com.solanamobile.seekerconnect.SeekerSignInPayload
 import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
+import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 
 data class HaulUiState(
     val connectedAddress: String? = null,
@@ -45,9 +46,11 @@ data class HaulUiState(
     val burnPlan: BurnClosePlanDto? = null,
     val sellPreparation: SellPreparationDto? = null,
     val receipt: ReceiptDto? = null,
+    val isSessionVerified: Boolean = false,
     val isWalletLoading: Boolean = false,
     val isInventoryLoading: Boolean = false,
     val isActionLoading: Boolean = false,
+    val pendingReceiptSignature: String? = null,
     val message: String? = null,
     val error: String? = null,
 ) {
@@ -61,6 +64,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val authCache = SharedPreferencesAuthorizationCache(application)
     private var seekerConnect = newSeekerConnect("mainnet")
     private var authorizationJob: Job? = null
+    private var scopeGeneration = 0L
+    private var recoveringPendingReceipt = false
 
     private val _uiState = MutableStateFlow(HaulUiState())
     val uiState: StateFlow<HaulUiState> = _uiState.asStateFlow()
@@ -69,16 +74,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         observeAuthorization("mainnet")
         viewModelScope.launch {
             repository.network.distinctUntilChanged().collect { network ->
-                if (network != _uiState.value.network) {
-                    recreateWalletClient(network)
-                }
-                _uiState.update { it.copy(network = network) }
+                if (network != _uiState.value.network) applyNetwork(network, persist = false)
             }
         }
         viewModelScope.launch {
             repository.watchAddress.collect { address ->
+                val previousActive = _uiState.value.activeAddress
                 _uiState.update { it.copy(watchAddress = address) }
-                if (address != null && _uiState.value.connectedAddress == null) refreshInventory()
+                if (previousActive != _uiState.value.activeAddress) {
+                    clearWalletScopedState()
+                    if (address != null) refreshInventory()
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.sessionToken.distinctUntilChanged().collect { token ->
+                repository.restoreSessionToken(token)
+                _uiState.update { it.copy(isSessionVerified = token != null) }
+            }
+        }
+        viewModelScope.launch {
+            repository.pendingReceiptRequest.collect { request ->
+                if (request != null) recoverPendingReceipt(request)
             }
         }
         viewModelScope.launch { seekerConnect.restore() }
@@ -102,9 +119,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         authorizationJob = seekerConnect.authorization
             .onEach { authorization ->
                 val address = authorization?.accounts?.first()?.address
+                val previousActive = _uiState.value.activeAddress
                 repository.setLastActiveAddress(address)
                 _uiState.update { it.copy(connectedAddress = address) }
-                if (address != null) refreshInventory()
+                if (previousActive != _uiState.value.activeAddress) {
+                    clearWalletScopedState()
+                    if (address != null) refreshInventory()
+                }
             }
             .launchIn(viewModelScope)
     }
@@ -115,53 +136,139 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { seekerConnect.restore() }
     }
 
+    private fun scopeKey(): String = "${_uiState.value.activeAddress ?: "none"}:${_uiState.value.network}"
+
+    private fun isCurrentScope(generation: Long, key: String): Boolean =
+        generation == scopeGeneration && key == scopeKey()
+
+    private fun clearWalletScopedState() {
+        scopeGeneration += 1
+        _uiState.update {
+            it.copy(
+                inventory = null,
+                genesis = null,
+                skr = null,
+                burnPlan = null,
+                sellPreparation = null,
+                receipt = null,
+                error = null,
+            )
+        }
+    }
+
+    private fun applyNetwork(network: String, persist: Boolean) {
+        if (persist) viewModelScope.launch { repository.setNetwork(network) }
+        recreateWalletClient(network)
+        scopeGeneration += 1
+        _uiState.update {
+            it.copy(
+                network = network,
+                connectedAddress = null,
+                inventory = null,
+                genesis = null,
+                skr = null,
+                burnPlan = null,
+                sellPreparation = null,
+                receipt = null,
+                error = null,
+            )
+        }
+        if (persist) viewModelScope.launch { repository.setSessionToken(null) }
+        refreshInventory()
+    }
+
     fun connect(host: ComponentActivity) = host.lifecycleScope.launch {
         performWallet {
-            seekerConnect.connect(host)
-            "Wallet connected"
+            val authorization = seekerConnect.connect(host)
+            val address = authorization.accounts.first().address
+            val network = _uiState.value.network
+            repository.setSessionToken(null)
+            val nonce = repository.siwsNonce(address, network)
+            val result = seekerConnect.signIn(
+                host,
+                SeekerSignInPayload(
+                    domain = nonce.domain,
+                    address = address,
+                    statement = "Haul wallet verification",
+                    uri = "https://${nonce.domain}",
+                    version = "1",
+                    chainId = "solana:$network",
+                    nonce = nonce.nonce,
+                    issuedAt = nonce.issuedAt,
+                    expirationTime = nonce.expiresAt,
+                ),
+            )
+            val verified = repository.siwsVerify(
+                SiwsVerifyRequest(
+                    nonce = nonce.nonce,
+                    walletAddress = address,
+                    signedMessageBase64 = Base64.encodeToString(result.signedMessage, Base64.NO_WRAP),
+                    signatureBase64 = Base64.encodeToString(result.signature, Base64.NO_WRAP),
+                ),
+            )
+            repository.setSessionToken(verified.sessionToken)
+            refreshInventory().join()
+            "Wallet connected and verified"
         }
     }
 
     fun disconnect() = viewModelScope.launch {
         performWallet {
             seekerConnect.disconnect()
+            repository.setSessionToken(null)
+            repository.setLastActiveAddress(null)
+            clearWalletScopedState()
+            _uiState.update { it.copy(connectedAddress = null) }
             "Wallet disconnected"
         }
     }
 
     fun setWatchAddress(address: String?) = viewModelScope.launch {
-        repository.setWatchAddress(address?.trim()?.takeIf { it.isNotEmpty() })
-        refreshInventory()
+        val normalized = address?.trim()?.takeIf { it.isNotEmpty() }
+        repository.setWatchAddress(normalized)
+        if (normalized == null) {
+            clearWalletScopedState()
+            _uiState.update { it.copy(watchAddress = null) }
+        }
     }
 
-    fun setNetwork(network: String) = viewModelScope.launch {
-        repository.setNetwork(network)
-        recreateWalletClient(network)
-        _uiState.update { it.copy(network = network, connectedAddress = null, inventory = null, burnPlan = null, sellPreparation = null, receipt = null) }
-        refreshInventory()
+    fun setNetwork(network: String) {
+        if (network != _uiState.value.network) applyNetwork(network, persist = true)
     }
 
     fun refreshInventory() = viewModelScope.launch {
         val state = _uiState.value
         val address = state.activeAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         _uiState.update { it.copy(isInventoryLoading = true, error = null) }
         try {
             val inventory = repository.refreshInventory(address, state.network, state.watchOnly)
-            _uiState.update { it.copy(inventory = inventory, isInventoryLoading = false, error = null) }
+            if (isCurrentScope(generation, key)) {
+                _uiState.update { it.copy(inventory = inventory, isInventoryLoading = false, error = null) }
+            }
         } catch (error: Exception) {
-            _uiState.update { it.copy(isInventoryLoading = false, error = error.userMessage()) }
+            if (isCurrentScope(generation, key)) {
+                _uiState.update { it.copy(isInventoryLoading = false, error = error.userMessage()) }
+            }
         }
     }
 
     fun loadOfflineInventory() = viewModelScope.launch {
         val state = _uiState.value
         val address = state.activeAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         val cached = repository.cachedInventory(address, state.network)
-        if (cached != null) _uiState.update { it.copy(inventory = cached) }
+        if (cached != null && isCurrentScope(generation, key)) _uiState.update { it.copy(inventory = cached) }
     }
 
     fun keep(mint: String, pinned: Boolean = true) = viewModelScope.launch {
         val address = _uiState.value.activeAddress ?: return@launch
+        if (_uiState.value.watchOnly) {
+            _uiState.update { it.copy(error = "Watch mode is read-only; connect the wallet before changing pins") }
+            return@launch
+        }
         performAction {
             repository.setPin(address, mint, pinned)
             refreshInventory().join()
@@ -175,9 +282,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(error = "Connect a wallet before signing") }
             return@launch
         }
+        if (!state.isSessionVerified) {
+            _uiState.update { it.copy(error = "Verify the wallet with Sign-In-With-Solana before preparing transactions") }
+            return@launch
+        }
+        val generation = scopeGeneration
+        val key = scopeKey()
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction {
             val plan = repository.prepareBurnClose(owner, state.network, tokenAccounts, allowNonZeroBurn)
+            if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(burnPlan = plan, sellPreparation = null) }
             "Review the exact fee and expected net SOL before signing"
         }
@@ -189,14 +303,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(error = "Connect a wallet before signing") }
             return@launch
         }
-        val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount } ?: return@launch
-        if (!token.jupiterRoute.available) {
-            _uiState.update { it.copy(error = "No Jupiter route exists for this exact size; the token stays unselected") }
+        if (!state.isSessionVerified) {
+            _uiState.update { it.copy(error = "Verify the wallet with Sign-In-With-Solana before preparing transactions") }
             return@launch
         }
+        val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount } ?: return@launch
+        if (state.network != "mainnet") {
+            _uiState.update { it.copy(error = "Jupiter sell quotes are mainnet-only; devnet cleanup can close empty accounts") }
+            return@launch
+        }
+        if (!token.isAssociatedTokenAccount) {
+            _uiState.update { it.copy(error = "Selling this non-associated token account is disabled so Jupiter cannot spend the wrong holding") }
+            return@launch
+        }
+        val generation = scopeGeneration
+        val key = scopeKey()
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction {
-            val preparation = repository.prepareSell(owner, token.mint, token.balanceRaw)
+            val preparation = repository.prepareSell(owner, state.network, token.mint, token.balanceRaw, token.tokenAccount)
+            if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(sellPreparation = preparation, burnPlan = null) }
             "Review the Jupiter quote and minimum received before signing"
         }
@@ -207,20 +332,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val plan = state.burnPlan ?: return@launch
         val owner = state.connectedAddress ?: return@launch
         performAction {
-            val signature = signAndSend(host, plan.transactionBase64)
-            val receipt = repository.recordReceipt(
-                ReceiptRequest(
-                    signature = signature,
-                    owner = owner,
-                    network = plan.network,
-                    action = "burn-close",
-                    accountsClosed = plan.items.map { it.tokenAccount },
-                    retainedHoldings = state.inventory?.accounts?.filter { account -> plan.items.none { it.tokenAccount == account.tokenAccount } }?.map { it.mint } ?: emptyList(),
-                    grossReclaimLamports = plan.grossReclaimLamports,
-                ),
+            val signature = signAndSubmit(host, plan.transactionBase64, owner, plan.network)
+            val request = ReceiptRequest(
+                signature = signature,
+                owner = owner,
+                network = plan.network,
+                action = "burn-close",
+                accountsClosed = plan.items.map { it.tokenAccount },
+                retainedHoldings = state.inventory?.accounts?.filter { account -> plan.items.none { it.tokenAccount == account.tokenAccount } }?.map { it.mint } ?: emptyList(),
+                grossReclaimLamports = plan.grossReclaimLamports,
             )
+            repository.savePendingReceipt(request)
+            _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
+            val receipt = recordReceiptWithRetry(request)
+            repository.clearPendingReceipt()
             val reconciled = reconcileReceipt(receipt)
-            _uiState.update { it.copy(receipt = reconciled, burnPlan = null) }
+            _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
             refreshInventory().join()
             "Cleanup confirmed: $signature"
         }
@@ -231,19 +358,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val preparation = state.sellPreparation ?: return@launch
         val owner = state.connectedAddress ?: return@launch
         performAction {
-            val signature = signAndSend(host, preparation.transactionBase64)
-            val receipt = repository.recordReceipt(
-                ReceiptRequest(
-                    signature = signature,
-                    owner = owner,
-                    network = state.network,
-                    action = "sell",
-                    accountsClosed = emptyList(),
-                    retainedHoldings = listOf(preparation.quote.inputMint),
-                ),
+            val signature = signAndSubmit(host, preparation.transactionBase64, owner, state.network)
+            val request = ReceiptRequest(
+                signature = signature,
+                owner = owner,
+                network = state.network,
+                action = "sell",
+                accountsClosed = emptyList(),
+                retainedHoldings = listOf(preparation.quote.inputMint),
             )
+            repository.savePendingReceipt(request)
+            _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
+            val receipt = recordReceiptWithRetry(request)
+            repository.clearPendingReceipt()
             val reconciled = reconcileReceipt(receipt)
-            _uiState.update { it.copy(receipt = reconciled, sellPreparation = null) }
+            _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
             refreshInventory().join()
             "Sell confirmed: $signature"
         }
@@ -251,8 +380,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadGenesis() = viewModelScope.launch {
         val address = _uiState.value.activeAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         performAction {
             val genesis = repository.genesis(address)
+            if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(genesis = genesis) }
             null
         }
@@ -260,14 +392,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadSkr() = viewModelScope.launch {
         val address = _uiState.value.activeAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         performAction {
             val skr = repository.skr(address)
+            if (!isCurrentScope(generation, key)) return@performAction null
             _uiState.update { it.copy(skr = skr) }
             null
         }
     }
 
     fun clearReceipt() = _uiState.update { it.copy(receipt = null) }
+
+    fun clearMessage() = _uiState.update { it.copy(message = null, error = null) }
+
+    private suspend fun signAndSubmit(host: ComponentActivity, transactionBase64: String, owner: String, network: String): String {
+        val payload = Base64.decode(transactionBase64, Base64.DEFAULT)
+        val signed = seekerConnect.signTransactions(host, listOf(payload)).first()
+        return repository.submitTransaction(owner, network, Base64.encodeToString(signed, Base64.NO_WRAP))
+    }
+
+    private suspend fun recordReceiptWithRetry(request: ReceiptRequest): ReceiptDto {
+        var lastError: Exception? = null
+        repeat(3) { attempt ->
+            try {
+                return repository.recordReceipt(request)
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt < 2) delay(1_000L * (attempt + 1))
+            }
+        }
+        throw IOException("Transaction was submitted as ${request.signature}, but receipt recording failed. Haul kept the signature locally and will retry reconciliation.", lastError)
+    }
+
+    private suspend fun recoverPendingReceipt(request: ReceiptRequest) {
+        if (recoveringPendingReceipt) return
+        recoveringPendingReceipt = true
+        try {
+            val receipt = runCatching { recordReceiptWithRetry(request) }.getOrNull() ?: return
+            repository.clearPendingReceipt()
+            val reconciled = reconcileReceipt(receipt)
+            val state = _uiState.value
+            if (state.connectedAddress == request.owner && state.network == request.network) {
+                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
+            }
+        } finally {
+            recoveringPendingReceipt = false
+        }
+    }
 
     private suspend fun reconcileReceipt(initial: ReceiptDto): ReceiptDto {
         var receipt = initial
@@ -279,14 +451,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrDefault(receipt)
         }
         return receipt
-    }
-
-    fun clearMessage() = _uiState.update { it.copy(message = null, error = null) }
-
-    private suspend fun signAndSend(host: ComponentActivity, transactionBase64: String): String {
-        val payload = Base64.decode(transactionBase64, Base64.DEFAULT)
-        val signatures = seekerConnect.signAndSendTransactions(host, listOf(payload))
-        return Base58.encodeToString(signatures.first())
     }
 
     private suspend fun performWallet(action: suspend () -> String?) {

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import type { AppConfig } from '../config.js';
@@ -20,7 +20,7 @@ function decodeBase64(value: string, label: string): Uint8Array {
 export class SiwsService {
   constructor(private config: AppConfig, private db: HaulDatabase) {}
 
-  issueNonce(walletAddress: string) {
+  issueNonce(walletAddress: string, network: 'mainnet' | 'devnet' = 'mainnet') {
     const nonce = randomBytes(24).toString('base64url');
     const issuedAt = new Date().toISOString();
     const expiresAt = Date.now() + 10 * 60 * 1000;
@@ -32,7 +32,7 @@ export class SiwsService {
       '',
       `URI: https://${this.config.SIWS_DOMAIN}`,
       'Version: 1',
-      'Chain: solana:mainnet',
+      `Chain: solana:${network}`,
       `Nonce: ${nonce}`,
       `Issued At: ${issuedAt}`,
       `Expiration Time: ${new Date(expiresAt).toISOString()}`,
@@ -64,6 +64,17 @@ export class SiwsService {
     const publicKey = bs58.decode(input.walletAddress);
     const valid = nacl.sign.detached.verify(new TextEncoder().encode(signedMessage), signature, publicKey);
     if (!valid) throw new HttpError(401, 'INVALID_SIGNATURE', 'SIWS signature verification failed');
-    return { verified: true, walletAddress: input.walletAddress, domain: stored.domain };
+    const sessionToken = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
+    const sessionExpiresAt = Date.now() + 12 * 60 * 60 * 1000;
+    const network = signedMessage.includes('Chain: solana:devnet') ? 'devnet' as const : 'mainnet' as const;
+    this.db.createSession(tokenHash, input.walletAddress, network, sessionExpiresAt);
+    return {
+      verified: true,
+      walletAddress: input.walletAddress,
+      domain: stored.domain,
+      sessionToken,
+      sessionExpiresAt: new Date(sessionExpiresAt).toISOString(),
+    };
   }
 }

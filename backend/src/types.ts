@@ -16,6 +16,7 @@ export interface TokenAccountInventoryItem {
   dataLength: number;
   state: 'initialized' | 'uninitialized' | 'frozen';
   isNative: boolean;
+  isAssociatedTokenAccount: boolean;
   nftLike: boolean;
   extensions: string[];
   pinned: boolean;
@@ -36,6 +37,7 @@ export interface TokenAccountInventoryItem {
   logoUrl: string | null;
   jupiterRoute: {
     available: boolean;
+    status: 'available' | 'unavailable' | 'not_queried' | 'not_applicable' | 'unsupported_network';
     outAmountRaw: string | null;
     minimumReceivedRaw: string | null;
     priceImpactPct: number | null;

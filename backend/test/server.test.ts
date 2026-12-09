@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { buildServer } from '../src/server.js';
 import type { AppConfig } from '../src/config.js';
 
@@ -46,7 +47,7 @@ describe('API safety boundaries', () => {
     expect(response.statusCode).toBeLessThan(500);
   });
 
-  it('stores pin preference without requiring a market-data call', async () => {
+  it('rejects unauthenticated pin changes', async () => {
     instance = buildServer(config);
     const wallet = '11111111111111111111111111111111';
     const mint = 'So11111111111111111111111111111111111111112';
@@ -55,7 +56,30 @@ describe('API safety boundaries', () => {
       url: '/v1/pins',
       payload: { walletAddress: wallet, mint, pinned: true },
     });
+    expect(response.statusCode).toBe(401);
+    expect(instance.db.pinsFor(wallet).has(mint)).toBe(false);
+  });
+
+  it('stores pin preference for the authenticated wallet without a market-data call', async () => {
+    instance = buildServer(config);
+    const wallet = '11111111111111111111111111111111';
+    const mint = 'So11111111111111111111111111111111111111112';
+    instance.db.createSession('test-session-hash', wallet, 'mainnet', Date.now() + 60_000);
+    instance.db.db.prepare('DELETE FROM siws_sessions').run();
+    instance.db.createSession(createHash('sha256').update('test-token').digest('hex'), wallet, 'mainnet', Date.now() + 60_000);
+    const response = await instance.server.inject({
+      method: 'POST',
+      url: '/v1/pins',
+      headers: { authorization: 'Bearer test-token' },
+      payload: { walletAddress: wallet, mint, pinned: true },
+    });
     expect(response.statusCode).toBe(200);
     expect(instance.db.pinsFor(wallet).has(mint)).toBe(true);
+  });
+
+  it('rejects webhook ingestion when webhook auth is not configured', async () => {
+    instance = buildServer(config);
+    const response = await instance.server.inject({ method: 'POST', url: '/v1/webhooks/helius', payload: [] });
+    expect(response.statusCode).toBe(503);
   });
 });

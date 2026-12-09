@@ -13,9 +13,14 @@ import com.sieralabs.haul.data.api.ReceiptDto
 import com.sieralabs.haul.data.api.ReceiptRequest
 import com.sieralabs.haul.data.api.SellPreparationDto
 import com.sieralabs.haul.data.api.SkrPanelDto
+import com.sieralabs.haul.data.api.SubmitTransactionRequest
+import com.sieralabs.haul.data.api.SiwsNonceResponse
+import com.sieralabs.haul.data.api.SiwsVerifyRequest
+import com.sieralabs.haul.data.api.SiwsVerifyResponse
 import com.sieralabs.haul.data.db.HaulCacheDatabase
 import com.sieralabs.haul.data.db.InventorySnapshotEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -30,10 +35,16 @@ class HaulRepository(
     private val watchAddressKey = stringPreferencesKey("watch_address")
     private val networkKey = stringPreferencesKey("network")
     private val lastActiveAddressKey = stringPreferencesKey("last_active_address")
+    private val sessionTokenKey = stringPreferencesKey("session_token")
+    private val pendingReceiptKey = stringPreferencesKey("pending_receipt_request")
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
     val lastActiveAddress: Flow<String?> = appContext.haulDataStore.data.map { it[lastActiveAddressKey] }
+    val sessionToken: Flow<String?> = appContext.haulDataStore.data.map { it[sessionTokenKey] }
+    val pendingReceiptRequest: Flow<ReceiptRequest?> = appContext.haulDataStore.data.map { prefs ->
+        prefs[pendingReceiptKey]?.let { encoded -> runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull() }
+    }
 
     suspend fun setWatchAddress(address: String?) {
         appContext.haulDataStore.edit { prefs ->
@@ -50,6 +61,37 @@ class HaulRepository(
     suspend fun setNetwork(network: String) {
         appContext.haulDataStore.edit { it[networkKey] = network }
     }
+
+    suspend fun setSessionToken(token: String?) {
+        api.sessionToken = token
+        appContext.haulDataStore.edit { prefs ->
+            if (token.isNullOrBlank()) prefs.remove(sessionTokenKey) else prefs[sessionTokenKey] = token
+        }
+    }
+
+    fun restoreSessionToken(token: String?) {
+        api.sessionToken = token
+    }
+
+    suspend fun savePendingReceipt(request: ReceiptRequest) {
+        appContext.haulDataStore.edit { it[pendingReceiptKey] = json.encodeToString(ReceiptRequest.serializer(), request) }
+    }
+
+    suspend fun clearPendingReceipt() {
+        appContext.haulDataStore.edit { it.remove(pendingReceiptKey) }
+    }
+
+    suspend fun notificationCursor(walletAddress: String, network: String): Set<String>? {
+        val key = stringPreferencesKey("notification_cursor_${network}_$walletAddress")
+        val prefs = appContext.haulDataStore.data.first()[key]
+        return prefs?.split('\n')?.filter { it.isNotBlank() }?.toSet()
+    }
+
+    suspend fun saveNotificationCursor(walletAddress: String, network: String, keys: Set<String>) {
+        val key = stringPreferencesKey("notification_cursor_${network}_$walletAddress")
+        appContext.haulDataStore.edit { it[key] = keys.joinToString("\n") }
+    }
+
 
     suspend fun refreshInventory(address: String, network: String, watch: Boolean): InventoryResponseDto {
         return try {
@@ -72,8 +114,11 @@ class HaulRepository(
     suspend fun prepareBurnClose(owner: String, network: String, tokenAccounts: List<String>, allowNonZeroBurn: Boolean): BurnClosePlanDto =
         api.prepareBurnClose(BurnPrepareRequest(owner, network, tokenAccounts, allowNonZeroBurn))
 
-    suspend fun prepareSell(owner: String, mint: String, amountRaw: String): SellPreparationDto =
-        api.prepareSell(owner, mint, amountRaw)
+    suspend fun prepareSell(owner: String, network: String, mint: String, amountRaw: String, tokenAccount: String): SellPreparationDto =
+        api.prepareSell(owner, network, mint, amountRaw, tokenAccount)
+
+    suspend fun submitTransaction(owner: String, network: String, transactionBase64: String): String =
+        api.submitTransaction(SubmitTransactionRequest(owner, network, transactionBase64)).signature
 
     suspend fun recordReceipt(request: ReceiptRequest): ReceiptDto = api.recordReceipt(request)
 
@@ -83,4 +128,9 @@ class HaulRepository(
     suspend fun genesis(address: String): GenesisLaneDto = api.genesis(address)
 
     suspend fun skr(address: String): SkrPanelDto = api.skr(address)
+
+    suspend fun siwsNonce(walletAddress: String, network: String): SiwsNonceResponse =
+        api.siwsNonce(walletAddress, network)
+
+    suspend fun siwsVerify(request: SiwsVerifyRequest): SiwsVerifyResponse = api.siwsVerify(request)
 }

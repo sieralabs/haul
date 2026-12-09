@@ -73,7 +73,13 @@ export class ActionService {
       allowNonZeroBurn: input.allowNonZeroBurn,
     });
     if (!plan.simulation.success) {
-      throw new HttpError(409, 'SIMULATION_FAILED', 'transaction simulation failed', plan.simulation);
+      const invalidFeeBalance = plan.simulation.error?.includes('InvalidAccountForFee') === true;
+      throw new HttpError(
+        409,
+        invalidFeeBalance ? 'INSUFFICIENT_FEE_BALANCE' : 'SIMULATION_FAILED',
+        invalidFeeBalance ? 'the wallet does not have enough SOL to pay the network fee for this cleanup' : 'transaction simulation failed',
+        plan.simulation,
+      );
     }
     return plan;
   }
@@ -84,11 +90,19 @@ export class ActionService {
     return { owner, quote, attribution: 'Data by CoinGecko API' };
   }
 
-  async prepareSell(owner: string, mint: string, amountRaw: string) {
+  async prepareSell(owner: string, mint: string, amountRaw: string, network: Network, sourceTokenAccount: string) {
+    const accounts = await this.solana.tokenAccounts(owner, network);
+    const source = accounts.find((account) => account.tokenAccount === sourceTokenAccount);
+    if (!source) throw new HttpError(404, 'TOKEN_ACCOUNT_NOT_FOUND', 'source token account is not owned by this wallet');
+    if (source.mint !== mint) throw new HttpError(409, 'SOURCE_MINT_MISMATCH', 'source token account does not hold the requested mint');
+    if (source.balanceRaw !== amountRaw) throw new HttpError(409, 'SELL_AMOUNT_MISMATCH', 'sell preparation must use the exact balance of the selected token account');
+    if (!source.isAssociatedTokenAccount) {
+      throw new HttpError(409, 'NON_ASSOCIATED_SOURCE_UNSUPPORTED', 'selling from non-associated token accounts is disabled because Jupiter would otherwise spend the associated account');
+    }
     const quote = await this.jupiter.quoteExactIn(mint, amountRaw);
     if (!quote) throw new HttpError(404, 'NO_JUPITER_ROUTE', 'no Jupiter route exists for the exact size');
     const transactionBase64 = await this.jupiter.buildSwapTransaction(quote.raw, owner);
-    return { owner, quote, transactionBase64, attribution: 'Data by CoinGecko API' };
+    return { owner, sourceTokenAccount, quote, transactionBase64, attribution: 'Data by CoinGecko API' };
   }
 
   async recordReceipt(input: {
@@ -100,6 +114,10 @@ export class ActionService {
     retainedHoldings: string[];
     grossReclaimLamports?: number;
   }): Promise<ReceiptRecord> {
+    const existing = this.db.getReceipt(input.signature);
+    if (existing && (existing.walletAddress !== input.owner || existing.network !== input.network)) {
+      throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'receipt signature is already bound to a different wallet or network');
+    }
     this.db.upsertReceipt({
       signature: input.signature,
       walletAddress: input.owner,
@@ -113,12 +131,14 @@ export class ActionService {
       status: 'pending',
       confirmedAt: null,
     });
-    return this.refreshReceipt(input.signature, input.owner, input.network);
+    return this.refreshReceipt(input.signature);
   }
 
-  async refreshReceipt(signature: string, owner: string, network: Network): Promise<ReceiptRecord> {
+  async refreshReceipt(signature: string): Promise<ReceiptRecord> {
     const current = this.db.getReceipt(signature);
     if (!current) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
+    const owner = current.walletAddress;
+    const network = current.network;
     const chain = await this.solana.reconcileReceipt(signature, owner, network);
     if (chain.status === 'pending') return current;
     this.db.upsertReceipt({

@@ -15,6 +15,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class ApiException(val code: String, message: String, val status: Int) : IOException(message)
 
 class HaulApiClient(private val baseUrl: String) {
+    @Volatile
+    var sessionToken: String? = null
+
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -39,14 +42,20 @@ class HaulApiClient(private val baseUrl: String) {
         }
     }
 
+    private fun requestBuilder(path: String): Request.Builder {
+        val builder = Request.Builder().url(url(path))
+        sessionToken?.let { builder.header("Authorization", "Bearer $it") }
+        return builder
+    }
+
     private suspend inline fun <reified T> get(path: String): T {
-        val body = execute(Request.Builder().url(url(path)).get().build())
+        val body = execute(requestBuilder(path).get().build())
         return json.decodeFromString(body)
     }
 
     private suspend inline fun <reified T, reified R> post(path: String, payload: R): T {
         val encoded = json.encodeToString(payload).toRequestBody("application/json".toMediaType())
-        val body = execute(Request.Builder().url(url(path)).post(encoded).build())
+        val body = execute(requestBuilder(path).post(encoded).build())
         return json.decodeFromString(body)
     }
 
@@ -63,8 +72,11 @@ class HaulApiClient(private val baseUrl: String) {
     suspend fun prepareBurnClose(request: BurnPrepareRequest): BurnClosePlanDto =
         post("/v1/actions/burn-close/prepare", request)
 
-    suspend fun prepareSell(owner: String, mint: String, amountRaw: String): SellPreparationDto =
-        post("/v1/actions/sell/prepare", SellPrepareRequest(owner, mint, amountRaw))
+    suspend fun prepareSell(owner: String, network: String, mint: String, amountRaw: String, tokenAccount: String): SellPreparationDto =
+        post("/v1/actions/sell/prepare", SellPrepareRequest(owner, network, mint, amountRaw, tokenAccount))
+
+    suspend fun submitTransaction(request: SubmitTransactionRequest): SubmitTransactionResponse =
+        post("/v1/actions/submit", request)
 
     suspend fun recordReceipt(request: ReceiptRequest): ReceiptDto =
         post("/v1/receipts", request)
@@ -75,4 +87,10 @@ class HaulApiClient(private val baseUrl: String) {
     suspend fun genesis(address: String): GenesisLaneDto = get("/v1/genesis/$address")
 
     suspend fun skr(address: String): SkrPanelDto = get("/v1/skr/$address")
+
+    suspend fun siwsNonce(walletAddress: String, network: String): SiwsNonceResponse =
+        post("/v1/siws/nonce", SiwsNonceRequest(walletAddress, network))
+
+    suspend fun siwsVerify(request: SiwsVerifyRequest): SiwsVerifyResponse =
+        post("/v1/siws/verify", request)
 }

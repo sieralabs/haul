@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class JupiterRouteDto(
     val available: Boolean = false,
+    val status: String = "unavailable",
     val outAmountRaw: String? = null,
     val minimumReceivedRaw: String? = null,
     val priceImpactPct: Double? = null,
@@ -25,6 +26,7 @@ data class TokenAccountDto(
     val dataLength: Int,
     val state: String,
     val isNative: Boolean,
+    val isAssociatedTokenAccount: Boolean = true,
     val nftLike: Boolean,
     val extensions: List<String> = emptyList(),
     val pinned: Boolean,
@@ -125,6 +127,7 @@ data class QuoteDto(
 @Serializable
 data class SellPreparationDto(
     val owner: String,
+    val sourceTokenAccount: String? = null,
     val quote: QuoteDto,
     val transactionBase64: String,
 )
@@ -217,6 +220,38 @@ data class SkrPanelDto(
     val fetchedAt: String,
 )
 
+
+@Serializable
+data class SiwsNonceRequest(val walletAddress: String, val network: String)
+
+@Serializable
+data class SiwsNonceResponse(
+    val nonce: String,
+    val domain: String,
+    val walletAddress: String,
+    val message: String,
+    val messageBase64: String,
+    val issuedAt: String,
+    val expiresAt: String,
+)
+
+@Serializable
+data class SiwsVerifyRequest(
+    val nonce: String,
+    val walletAddress: String,
+    val signedMessageBase64: String,
+    val signatureBase64: String,
+)
+
+@Serializable
+data class SiwsVerifyResponse(
+    val verified: Boolean,
+    val walletAddress: String,
+    val domain: String,
+    val sessionToken: String,
+    val sessionExpiresAt: String,
+)
+
 @Serializable
 data class PinRequest(val walletAddress: String, val mint: String, val pinned: Boolean)
 
@@ -229,7 +264,13 @@ data class BurnPrepareRequest(
 )
 
 @Serializable
-data class SellPrepareRequest(val owner: String, val mint: String, val amountRaw: String)
+data class SellPrepareRequest(val owner: String, val network: String, val mint: String, val amountRaw: String, val tokenAccount: String)
+
+@Serializable
+data class SubmitTransactionRequest(val owner: String, val network: String, val transactionBase64: String)
+
+@Serializable
+data class SubmitTransactionResponse(val signature: String, val network: String)
 
 @Serializable
 data class ReceiptRequest(

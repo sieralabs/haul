@@ -1,4 +1,5 @@
-import Fastify, { FastifyInstance } from 'fastify';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
 import { CoinGeckoClient } from './clients/coingecko.js';
@@ -15,6 +16,23 @@ import { SkrService } from './services/skr.js';
 import { SolanaService } from './services/solana.js';
 
 const mintListSchema = z.array(solanaAddressSchema).min(1).max(100);
+
+function bearerToken(request: FastifyRequest): string | null {
+  const header = request.headers.authorization;
+  if (!header?.startsWith('Bearer ')) return null;
+  return header.slice('Bearer '.length).trim() || null;
+}
+
+function tokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function sameSecret(left: unknown, right: string): boolean {
+  if (typeof left !== 'string') return false;
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export interface BackendServices {
   config: AppConfig;
@@ -37,6 +55,38 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   const genesis = new GenesisService(config);
   const siws = new SiwsService(config, db);
   const skr = new SkrService(config, coingecko);
+
+  function requireWalletSession(request: FastifyRequest, walletAddress: string, network?: string): void {
+    const token = bearerToken(request);
+    const session = token ? db.sessionFor(tokenHash(token)) : null;
+    if (!session) throw new HttpError(401, 'SIWS_REQUIRED', 'sign in with the wallet before changing wallet-owned state');
+    if (session.walletAddress !== walletAddress) throw new HttpError(403, 'SESSION_WALLET_MISMATCH', 'authenticated wallet does not match the requested wallet');
+    if (network && session.network !== network) throw new HttpError(403, 'SESSION_NETWORK_MISMATCH', 'authenticated session does not match the requested network');
+  }
+
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  function consumeRateLimit(key: string, limit: number, windowMs: number): boolean {
+    const now = Date.now();
+    const current = rateBuckets.get(key);
+    if (!current || current.resetAt <= now) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    current.count += 1;
+    return current.count <= limit;
+  }
+
+  app.addHook('onRequest', async (request) => {
+    const path = request.url.split('?')[0];
+    const ip = request.ip || 'unknown';
+    let limit: number | null = null;
+    if (path === '/v1/prices') limit = 30;
+    else if (path.startsWith('/v1/inventory/')) limit = 30;
+    else if (path.startsWith('/v1/actions/')) limit = 20;
+    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : 'inventory'}`, limit, 60_000)) {
+      throw new HttpError(429, 'RATE_LIMITED', 'too many requests from this client; retry shortly');
+    }
+  });
 
   app.addHook('onSend', async (_request, reply) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -113,6 +163,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       mint: solanaAddressSchema,
       pinned: z.boolean(),
     }).parse(request.body);
+    requireWalletSession(request, body.walletAddress);
     db.setPin(body.walletAddress, body.mint, body.pinned);
     return { walletAddress: body.walletAddress, mint: body.mint, pinned: body.pinned };
   });
@@ -124,6 +175,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       tokenAccounts: z.array(solanaAddressSchema).min(1).max(12),
       allowNonZeroBurn: z.boolean().default(false),
     }).parse(request.body);
+    requireWalletSession(request, body.owner, body.network);
     return actions.prepareBurnClose(body);
   });
 
@@ -133,16 +185,32 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       mint: solanaAddressSchema,
       amountRaw: z.string().regex(/^\d+$/),
     }).parse(request.body);
+    requireWalletSession(request, body.owner);
     return actions.sellQuote(body.owner, body.mint, body.amountRaw);
   });
 
   app.post('/v1/actions/sell/prepare', async (request) => {
     const body = z.object({
       owner: solanaAddressSchema,
+      network: networkSchema.default('mainnet'),
       mint: solanaAddressSchema,
       amountRaw: z.string().regex(/^\d+$/),
+      tokenAccount: solanaAddressSchema,
     }).parse(request.body);
-    return actions.prepareSell(body.owner, body.mint, body.amountRaw);
+    requireWalletSession(request, body.owner, body.network);
+    return actions.prepareSell(body.owner, body.mint, body.amountRaw, body.network, body.tokenAccount);
+  });
+
+
+  app.post('/v1/actions/submit', async (request) => {
+    const body = z.object({
+      owner: solanaAddressSchema,
+      network: networkSchema.default('mainnet'),
+      transactionBase64: z.string().min(64).max(14_000),
+    }).parse(request.body);
+    requireWalletSession(request, body.owner, body.network);
+    const signature = await solana.submitTransaction(body.transactionBase64, body.network);
+    return { signature, network: body.network };
   });
 
   app.post('/v1/receipts', async (request) => {
@@ -155,18 +223,19 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       retainedHoldings: z.array(solanaAddressSchema).default([]),
       grossReclaimLamports: z.number().int().nonnegative().optional(),
     }).parse(request.body);
+    requireWalletSession(request, body.owner, body.network);
     return actions.recordReceipt(body);
   });
 
   app.get('/v1/receipts/:signature', async (request) => {
     const params = z.object({ signature: signatureSchema }).parse(request.params);
-    const query = z.object({ owner: solanaAddressSchema, network: networkSchema.default('mainnet') }).parse(request.query);
-    return actions.refreshReceipt(params.signature, query.owner, query.network);
+    z.object({ owner: solanaAddressSchema.optional(), network: networkSchema.default('mainnet').optional() }).parse(request.query);
+    return actions.refreshReceipt(params.signature);
   });
 
   app.post('/v1/siws/nonce', async (request) => {
-    const body = z.object({ walletAddress: solanaAddressSchema }).parse(request.body);
-    return siws.issueNonce(body.walletAddress);
+    const body = z.object({ walletAddress: solanaAddressSchema, network: networkSchema.default('mainnet') }).parse(request.body);
+    return siws.issueNonce(body.walletAddress, body.network);
   });
 
   app.post('/v1/siws/verify', async (request) => {
@@ -192,7 +261,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   app.post('/v1/webhooks/helius', async (request, reply) => {
     if (!config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(503, 'WEBHOOK_NOT_CONFIGURED', 'webhook authentication is not configured');
     const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
-    if (provided !== config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
+    if (!sameSecret(provided, config.HELIUS_WEBHOOK_AUTH_HEADER)) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
     const payload = Array.isArray(request.body) ? request.body : [request.body];
     const signature = typeof payload[0] === 'object' && payload[0] !== null && 'signature' in payload[0] ? String(payload[0].signature) : 'unknown';
     const key = `helius:${signature}`;

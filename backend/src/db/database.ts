@@ -75,6 +75,15 @@ export class HaulDatabase {
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       );
 
+      CREATE TABLE IF NOT EXISTS siws_sessions (
+        token_hash TEXT PRIMARY KEY,
+        wallet_address TEXT NOT NULL,
+        network TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_siws_sessions_wallet ON siws_sessions(wallet_address, expires_at);
+
       CREATE TABLE IF NOT EXISTS webhook_events (
         event_key TEXT PRIMARY KEY,
         payload_json TEXT NOT NULL,
@@ -153,6 +162,23 @@ export class HaulDatabase {
   setPin(walletAddress: string, mint: string, pinned: boolean): void {
     if (pinned) this.db.prepare('INSERT OR IGNORE INTO pins(wallet_address, mint) VALUES (?, ?)').run(walletAddress, mint);
     else this.db.prepare('DELETE FROM pins WHERE wallet_address = ? AND mint = ?').run(walletAddress, mint);
+  }
+
+  createSession(tokenHash: string, walletAddress: string, network: Network, expiresAt: number): void {
+    this.db.prepare('DELETE FROM siws_sessions WHERE expires_at < ?').run(Date.now());
+    this.db.prepare('INSERT INTO siws_sessions(token_hash, wallet_address, network, expires_at) VALUES (?, ?, ?, ?)')
+      .run(tokenHash, walletAddress, network, expiresAt);
+  }
+
+  sessionFor(tokenHash: string): { walletAddress: string; network: Network; expiresAt: number } | null {
+    const row = this.db.prepare('SELECT wallet_address, network, expires_at FROM siws_sessions WHERE token_hash = ?').get(tokenHash) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const expiresAt = Number(row.expires_at);
+    if (expiresAt < Date.now()) {
+      this.db.prepare('DELETE FROM siws_sessions WHERE token_hash = ?').run(tokenHash);
+      return null;
+    }
+    return { walletAddress: String(row.wallet_address), network: String(row.network) as Network, expiresAt };
   }
 
   storeNonce(nonce: string, walletAddress: string, domain: string, message: string, expiresAt: number): void {

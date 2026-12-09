@@ -9,6 +9,7 @@ import {
 import {
   createBurnCheckedInstruction,
   createCloseAccountInstruction,
+  getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from '@solana/spl-token';
@@ -31,6 +32,7 @@ export interface RawTokenAccount {
   dataLength: number;
   state: 'initialized' | 'uninitialized' | 'frozen';
   isNative: boolean;
+  isAssociatedTokenAccount: boolean;
   nftLike: boolean;
   extensions: string[];
 }
@@ -126,6 +128,13 @@ export class SolanaService {
           dataLength,
           state: decoded?.state ?? 'initialized',
           isNative: Boolean(info?.isNative ?? decoded?.isNative ?? false),
+          isAssociatedTokenAccount: (() => {
+            try {
+              return getAssociatedTokenAddressSync(new PublicKey(String(info?.mint ?? decoded?.mint ?? '')), ownerKey, false, programId).equals(row.pubkey);
+            } catch {
+              return false;
+            }
+          })(),
           nftLike: decimals === 0 && balanceRaw === '1',
           extensions: rawBuffer ? token2022Extensions(rawBuffer) : [],
         });
@@ -207,6 +216,17 @@ export class SolanaService {
       },
       expiresAt: new Date(Date.now() + 90_000).toISOString(),
     };
+  }
+
+  async submitTransaction(transactionBase64: string, network: Network): Promise<string> {
+    const raw = Buffer.from(transactionBase64, 'base64');
+    if (raw.length < 64 || raw.length > 10_000) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction payload is missing or oversized');
+    const connection = this.connection(network);
+    return connection.sendRawTransaction(raw, {
+      skipPreflight: false,
+      preflightCommitment: 'confirmed',
+      maxRetries: 4,
+    });
   }
 
   async reconcileReceipt(signature: string, owner: string, network: Network) {

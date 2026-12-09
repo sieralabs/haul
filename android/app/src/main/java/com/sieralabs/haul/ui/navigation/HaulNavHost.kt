@@ -1,14 +1,33 @@
 package com.sieralabs.haul.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -19,6 +38,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navDeepLink
 import com.sieralabs.haul.HaulUiState
 import com.sieralabs.haul.ui.components.HaulScreenBackground
+import com.sieralabs.haul.ui.theme.Gold400
+import com.sieralabs.haul.ui.theme.Ink900
+import com.sieralabs.haul.ui.theme.Mint400
+import com.sieralabs.haul.ui.theme.TextMuted
+import com.sieralabs.haul.ui.theme.TextSecondary
 import com.sieralabs.haul.ui.screens.GenesisScreen
 import com.sieralabs.haul.ui.screens.InboxScreen
 import com.sieralabs.haul.ui.screens.ReceiptScreen
@@ -63,21 +87,41 @@ fun HaulNavHost(
     val currentRoute = backStackEntry?.destination?.route
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                tabs.forEach { (route, label, short) ->
-                    NavigationBarItem(
-                        selected = currentRoute == route,
-                        onClick = {
-                            navController.navigate(route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+            Surface(color = Ink900.copy(alpha = 0.96f), tonalElevation = 8.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    tabs.forEach { (route, label, short) ->
+                        val selected = currentRoute == route
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    navController.navigate(route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .semantics { contentDescription = "$label tab" },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) Mint400.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
+                                    .border(1.dp, if (selected) Mint400.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(short, color = if (selected) Mint400 else TextSecondary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
-                        },
-                        icon = { Text(short) },
-                        label = { Text(label) },
-                        modifier = Modifier.semantics { contentDescription = "$label tab" },
-                    )
+                            Text(label, color = if (selected) Gold400 else TextMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
         },
@@ -97,7 +141,6 @@ fun HaulNavHost(
                             navController.navigate("review/selection/burn")
                         },
                         onSell = { tokenAccount ->
-                            onPrepareSell(tokenAccount)
                             navController.navigate("review/$tokenAccount/sell")
                         },
                         onNetworkChange = onNetworkChange,
@@ -112,17 +155,16 @@ fun HaulNavHost(
                 ) { entry ->
                     val tokenAccount = entry.arguments?.getString("tokenAccount").orEmpty()
                     val action = entry.arguments?.getString("action").orEmpty()
-                    LaunchedEffect(tokenAccount, action, state.connectedAddress) {
-                        if (tokenAccount != "selection" && state.connectedAddress != null) {
-                            when (action) {
-                                "sell" -> onPrepareSell(tokenAccount)
-                                "burn" -> {
-                                    val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
-                                    onPrepareBurn(listOf(tokenAccount), token?.balanceRaw != "0")
-                                }
-                                "keep" -> {
-                                    val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
-                                    if (token != null) onKeep(token.mint, true)
+                    var actionConsumed by remember(tokenAccount, action) { mutableStateOf(false) }
+                    LaunchedEffect(tokenAccount, action, state.connectedAddress, state.inventory) {
+                        if (!actionConsumed && tokenAccount != "selection" && state.connectedAddress != null) {
+                            val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
+                            if (token != null) {
+                                actionConsumed = true
+                                when (action) {
+                                    "sell" -> onPrepareSell(tokenAccount)
+                                    "burn" -> onPrepareBurn(listOf(tokenAccount), token.balanceRaw != "0")
+                                    "keep" -> onKeep(token.mint, true)
                                 }
                             }
                         }

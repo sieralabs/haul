@@ -9,8 +9,8 @@ import { RawTokenAccount, SolanaService } from './solana.js';
 import { address, createSolanaRpc } from '@solana/kit';
 import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token';
 
-function emptyRoute() {
-  return { available: false, outAmountRaw: null, minimumReceivedRaw: null, priceImpactPct: null };
+function emptyRoute(status: 'unavailable' | 'not_queried' | 'not_applicable' | 'unsupported_network' = 'unavailable') {
+  return { available: false, status, outAmountRaw: null, minimumReceivedRaw: null, priceImpactPct: null };
 }
 
 function mergeEnrichment(base: TokenEnrichment | undefined, info: TokenEnrichment | null | undefined): TokenEnrichment | undefined {
@@ -88,9 +88,11 @@ export class InventoryService {
       concentration.set(infoTargets[index], result.status === 'fulfilled' ? result.value : null);
     });
 
-    const quoteCandidates = accounts
-      .filter((account) => account.balanceRaw !== '0' && account.balanceUi > 0 && !account.nftLike && network === 'mainnet')
-      .slice(0, 20);
+    const quotableAccounts = accounts
+      .filter((account) => account.balanceRaw !== '0' && account.balanceUi > 0 && !account.nftLike && network === 'mainnet');
+    const quoteCandidates = quotableAccounts.slice(0, 20);
+    const quoteCandidateAccounts = new Set(quoteCandidates.map((account) => account.tokenAccount));
+    const quotableAccountSet = new Set(quotableAccounts.map((account) => account.tokenAccount));
     const quoteResults = await Promise.allSettled(quoteCandidates.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw)));
     const quoteByAccount = new Map<string, Awaited<ReturnType<JupiterClient['quoteExactIn']>>>();
     quoteResults.forEach((result, index) => {
@@ -105,6 +107,15 @@ export class InventoryService {
       enrichment: infoByMint.get(account.mint) ?? multi.get(account.mint),
       topHolderConcentrationPct: concentration.get(account.mint) ?? null,
       quote: quoteByAccount.get(account.tokenAccount) ?? null,
+      quoteStatus: network !== 'mainnet'
+        ? 'unsupported_network' as const
+        : account.balanceRaw === '0' || account.nftLike
+          ? 'not_applicable' as const
+          : quoteCandidateAccounts.has(account.tokenAccount)
+            ? 'unavailable' as const
+            : quotableAccountSet.has(account.tokenAccount)
+              ? 'not_queried' as const
+              : 'not_applicable' as const,
       solUsd,
     }));
 
@@ -134,6 +145,7 @@ export class InventoryService {
     enrichment?: TokenEnrichment;
     topHolderConcentrationPct: number | null;
     quote: Awaited<ReturnType<JupiterClient['quoteExactIn']>> | null;
+    quoteStatus: 'unavailable' | 'not_queried' | 'not_applicable' | 'unsupported_network';
     solUsd: number | null;
   }): TokenAccountInventoryItem {
     const pinned = context.pins.has(account.mint);
@@ -168,11 +180,12 @@ export class InventoryService {
       jupiterRoute: context.quote
         ? {
             available: true,
+            status: 'available' as const,
             outAmountRaw: context.quote.outAmountRaw,
             minimumReceivedRaw: context.quote.minimumReceivedRaw,
             priceImpactPct: context.quote.priceImpactPct,
           }
-        : emptyRoute(),
+        : emptyRoute(context.quoteStatus),
     };
   }
 

@@ -21,16 +21,23 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
         val repository = HaulRepository(applicationContext, HaulApiClient(BuildConfig.BACKEND_BASE_URL))
         val network = repository.network.first()
         val address = repository.lastActiveAddress.first() ?: repository.watchAddress.first() ?: return Result.success()
-        val before = repository.cachedInventory(address, network)
         val after = runCatching { repository.refreshInventory(address, network, true) }.getOrNull() ?: return Result.retry()
-        val beforeKeys = before?.inboundEvents?.map { "${it.signature}:${it.instructionIndex}:${it.tokenAccount}" }?.toSet() ?: emptySet()
-        val fresh = after.inboundEvents.filterNot { "${it.signature}:${it.instructionIndex}:${it.tokenAccount}" in beforeKeys }
-        if (fresh.isNotEmpty() && before != null) notifyArrival(fresh.first().tokenAccount, fresh.size)
+        fun eventKey(event: com.sieralabs.haul.data.api.InboundEventDto) = "${event.signature}:${event.instructionIndex}:${event.tokenAccount}"
+        val currentKeys = after.inboundEvents.map(::eventKey).toSet()
+        val cursor = repository.notificationCursor(address, network)
+        if (cursor == null) {
+            repository.saveNotificationCursor(address, network, currentKeys)
+            return Result.success()
+        }
+        val fresh = after.inboundEvents.filterNot { eventKey(it) in cursor }
+        if (fresh.isNotEmpty() && notifyArrival(fresh.first().tokenAccount, fresh.size)) {
+            repository.saveNotificationCursor(address, network, currentKeys)
+        }
         return Result.success()
     }
 
-    private fun notifyArrival(tokenAccount: String, count: Int) {
-        if (ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    private fun notifyArrival(tokenAccount: String, count: Int): Boolean {
+        if (ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         val base = Intent(Intent.ACTION_VIEW, Uri.parse("haul://review/$tokenAccount/burn"), applicationContext, com.sieralabs.haul.MainActivity::class.java)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         fun actionIntent(action: String): PendingIntent {
@@ -49,6 +56,7 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
             .addAction(0, "Burn + Reclaim", actionIntent("burn"))
             .build()
         NotificationManagerCompat.from(applicationContext).notify(tokenAccount.hashCode(), notification)
+        return true
     }
 
     companion object {
