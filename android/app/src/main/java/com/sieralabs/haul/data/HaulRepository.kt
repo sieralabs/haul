@@ -77,6 +77,9 @@ class HaulRepository(
 
     suspend fun recordReceipt(request: ReceiptRequest): ReceiptDto = api.recordReceipt(request)
 
+    suspend fun refreshReceipt(signature: String, owner: String, network: String): ReceiptDto =
+        api.refreshReceipt(signature, owner, network)
+
     suspend fun genesis(address: String): GenesisLaneDto = api.genesis(address)
 
     suspend fun skr(address: String): SkrPanelDto = api.skr(address)

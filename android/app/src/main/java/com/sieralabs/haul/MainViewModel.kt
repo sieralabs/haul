@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 data class HaulUiState(
     val connectedAddress: String? = null,
@@ -77,6 +78,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.watchAddress.collect { address ->
                 _uiState.update { it.copy(watchAddress = address) }
+                if (address != null && _uiState.value.connectedAddress == null) refreshInventory()
             }
         }
         viewModelScope.launch { seekerConnect.restore() }
@@ -135,7 +137,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setNetwork(network: String) = viewModelScope.launch {
         repository.setNetwork(network)
         recreateWalletClient(network)
-        _uiState.update { it.copy(network = network, inventory = null, burnPlan = null, sellPreparation = null, receipt = null) }
+        _uiState.update { it.copy(network = network, connectedAddress = null, inventory = null, burnPlan = null, sellPreparation = null, receipt = null) }
         refreshInventory()
     }
 
@@ -173,6 +175,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(error = "Connect a wallet before signing") }
             return@launch
         }
+        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction {
             val plan = repository.prepareBurnClose(owner, state.network, tokenAccounts, allowNonZeroBurn)
             _uiState.update { it.copy(burnPlan = plan, sellPreparation = null) }
@@ -191,6 +194,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(error = "No Jupiter route exists for this exact size; the token stays unselected") }
             return@launch
         }
+        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction {
             val preparation = repository.prepareSell(owner, token.mint, token.balanceRaw)
             _uiState.update { it.copy(sellPreparation = preparation, burnPlan = null) }
@@ -215,7 +219,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     grossReclaimLamports = plan.grossReclaimLamports,
                 ),
             )
-            _uiState.update { it.copy(receipt = receipt, burnPlan = null) }
+            val reconciled = reconcileReceipt(receipt)
+            _uiState.update { it.copy(receipt = reconciled, burnPlan = null) }
             refreshInventory().join()
             "Cleanup confirmed: $signature"
         }
@@ -237,7 +242,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     retainedHoldings = listOf(preparation.quote.inputMint),
                 ),
             )
-            _uiState.update { it.copy(receipt = receipt, sellPreparation = null) }
+            val reconciled = reconcileReceipt(receipt)
+            _uiState.update { it.copy(receipt = reconciled, sellPreparation = null) }
             refreshInventory().join()
             "Sell confirmed: $signature"
         }
@@ -259,6 +265,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(skr = skr) }
             null
         }
+    }
+
+    fun clearReceipt() = _uiState.update { it.copy(receipt = null) }
+
+    private suspend fun reconcileReceipt(initial: ReceiptDto): ReceiptDto {
+        var receipt = initial
+        repeat(8) {
+            if (receipt.status != "pending") return receipt
+            delay(2_000)
+            receipt = runCatching {
+                repository.refreshReceipt(receipt.signature, receipt.walletAddress, receipt.network)
+            }.getOrDefault(receipt)
+        }
+        return receipt
     }
 
     fun clearMessage() = _uiState.update { it.copy(message = null, error = null) }

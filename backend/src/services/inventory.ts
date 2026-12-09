@@ -56,7 +56,6 @@ export class InventoryService {
       const transactions = await this.helius.enhancedTransactions(owner, this.config.API_MAX_LIMIT);
       for (const event of extractInboundEvents(owner, transactions, 'helius-enhanced')) this.db.upsertInboundEvent(event);
     } catch {
-      // History ingestion is additive; inventory must still render if enhanced history is unavailable.
     }
   }
 

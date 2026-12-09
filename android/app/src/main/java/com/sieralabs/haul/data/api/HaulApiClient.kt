@@ -69,6 +69,9 @@ class HaulApiClient(private val baseUrl: String) {
     suspend fun recordReceipt(request: ReceiptRequest): ReceiptDto =
         post("/v1/receipts", request)
 
+    suspend fun refreshReceipt(signature: String, owner: String, network: String): ReceiptDto =
+        get("/v1/receipts/$signature?owner=$owner&network=$network")
+
     suspend fun genesis(address: String): GenesisLaneDto = get("/v1/genesis/$address")
 
     suspend fun skr(address: String): SkrPanelDto = get("/v1/skr/$address")

@@ -97,7 +97,10 @@ export class SolanaService {
     for (const programId of programs) {
       const parsedResponse = await connection.getParsedTokenAccountsByOwner(ownerKey, { programId }, 'confirmed');
       const keys = parsedResponse.value.map((row) => row.pubkey);
-      const rawAccounts = keys.length > 0 ? await connection.getMultipleAccountsInfo(keys, 'confirmed') : [];
+      const rawAccounts: Awaited<ReturnType<typeof connection.getMultipleAccountsInfo>> = [];
+      for (let start = 0; start < keys.length; start += 100) {
+        rawAccounts.push(...await connection.getMultipleAccountsInfo(keys.slice(start, start + 100), 'confirmed'));
+      }
       parsedResponse.value.forEach((row, index) => {
         const accountData = row.account.data as ParsedAccountData;
         const info = accountData.parsed?.info as Record<string, unknown> | undefined;

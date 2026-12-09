@@ -190,10 +190,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   });
 
   app.post('/v1/webhooks/helius', async (request, reply) => {
-    if (config.HELIUS_WEBHOOK_AUTH_HEADER) {
-      const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
-      if (provided !== config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
-    }
+    if (!config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(503, 'WEBHOOK_NOT_CONFIGURED', 'webhook authentication is not configured');
+    const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
+    if (provided !== config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
     const payload = Array.isArray(request.body) ? request.body : [request.body];
     const signature = typeof payload[0] === 'object' && payload[0] !== null && 'signature' in payload[0] ? String(payload[0].signature) : 'unknown';
     const key = `helius:${signature}`;

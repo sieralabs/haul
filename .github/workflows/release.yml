@@ -34,7 +34,7 @@ jobs:
           chmod 600 android/release-keystore.jks
       - name: Build signed release APK
         env:
-          HAUL_RELEASE_STORE_FILE: release-keystore.jks
+          HAUL_RELEASE_STORE_FILE: ${{ github.workspace }}/android/release-keystore.jks
           HAUL_RELEASE_STORE_PASSWORD: ${{ secrets.HAUL_RELEASE_STORE_PASSWORD }}
           HAUL_RELEASE_KEY_ALIAS: ${{ secrets.HAUL_RELEASE_KEY_ALIAS }}
           HAUL_RELEASE_KEY_PASSWORD: ${{ secrets.HAUL_RELEASE_KEY_PASSWORD }}
