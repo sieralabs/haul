@@ -44,7 +44,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   const app = Fastify({
     logger: config.NODE_ENV !== 'test',
     disableRequestLogging: config.NODE_ENV === 'production',
-    trustProxy: true,
+    trustProxy: (config.TRUST_PROXY_CIDRS ?? '127.0.0.1,::1,172.18.0.0/16').split(',').map((cidr) => cidr.trim()).filter(Boolean),
   });
   const coingecko = new CoinGeckoClient(config);
   const helius = new HeliusClient(config);
