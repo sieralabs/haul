@@ -27,7 +27,7 @@ import com.sieralabs.haul.ui.theme.TextMuted
 import com.sieralabs.haul.ui.theme.TextSecondary
 
 @Composable
-fun WatchScreen(state: HaulUiState, onWatch: (String?) -> Unit) {
+fun WatchScreen(state: HaulUiState, onWatch: (String?) -> Unit, onOpenDemo: () -> Unit) {
     var input by remember { mutableStateOf(state.watchAddress.orEmpty()) }
     val valid = input.matches(Regex("^[1-9A-HJ-NP-Za-km-z]{32,64}$"))
     LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -50,11 +50,16 @@ fun WatchScreen(state: HaulUiState, onWatch: (String?) -> Unit) {
                 OutlinedButton(
                     onClick = {
                         input = "D2ehKLUQApN8ZxcANjwuTJC7bk7BMJn2voofXy17tCrs"
-                        onWatch(input)
+                        onOpenDemo()
                     },
+                    enabled = state.connectedAddress == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Open mainnet demo wallet") }
-                Text("The demo shortcut uses a real public wallet; it is read-only and never signs.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    if (state.connectedAddress == null) "The demo shortcut uses a real public mainnet wallet; it is read-only and never signs." else "Disconnect the connected wallet before opening the read-only demo wallet.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
                 state.watchAddress?.let {
                     Text("Watching ${shortAddress(it)}", color = Gold400)
                     OutlinedButton(onClick = { input = ""; onWatch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Clear watch mode") }

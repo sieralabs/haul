@@ -21,7 +21,7 @@ export class SiwsService {
   constructor(private config: AppConfig, private db: HaulDatabase) {}
 
   issueNonce(walletAddress: string, network: 'mainnet' | 'devnet' = 'mainnet') {
-    const nonce = randomBytes(24).toString('base64url');
+    const nonce = randomBytes(24).toString('hex');
     const issuedAt = new Date().toISOString();
     const expiresAt = Date.now() + 10 * 60 * 1000;
     const message = [

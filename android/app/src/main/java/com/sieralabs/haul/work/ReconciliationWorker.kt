@@ -21,12 +21,23 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
         val repository = HaulRepository(applicationContext, HaulApiClient(BuildConfig.BACKEND_BASE_URL))
         val network = repository.network.first()
         val address = repository.lastActiveAddress.first() ?: repository.watchAddress.first() ?: return Result.success()
-        val after = runCatching { repository.refreshInventory(address, network, true) }.getOrNull() ?: return Result.retry()
         fun eventKey(event: com.sieralabs.haul.data.api.InboundEventDto) = "${event.signature}:${event.instructionIndex}:${event.tokenAccount}"
+        val cachedBeforeRefresh = repository.cachedInventory(address, network)
+        val after = runCatching { repository.refreshInventory(address, network, true) }.getOrNull() ?: return Result.retry()
         val currentKeys = after.inboundEvents.map(::eventKey).toSet()
         val cursor = repository.notificationCursor(address, network)
         if (cursor == null) {
-            repository.saveNotificationCursor(address, network, currentKeys)
+            if (cachedBeforeRefresh == null) {
+                repository.saveNotificationCursor(address, network, currentKeys)
+                return Result.success()
+            }
+            val baselineKeys = cachedBeforeRefresh.inboundEvents.map(::eventKey).toSet()
+            val freshSinceBaseline = after.inboundEvents.filterNot { eventKey(it) in baselineKeys }
+            if (freshSinceBaseline.isNotEmpty() && notifyArrival(freshSinceBaseline.first().tokenAccount, freshSinceBaseline.size)) {
+                repository.saveNotificationCursor(address, network, currentKeys)
+            } else if (freshSinceBaseline.isEmpty()) {
+                repository.saveNotificationCursor(address, network, currentKeys)
+            }
             return Result.success()
         }
         val fresh = after.inboundEvents.filterNot { eventKey(it) in cursor }

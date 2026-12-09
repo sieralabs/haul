@@ -238,7 +238,10 @@ export class SolanaService {
     if (!tx) return { status: 'pending' as const };
     const ownerKey = new PublicKey(owner).toBytes();
     const index = tx.transaction.message.staticAccountKeys.findIndex((key) => Buffer.from(key.toBytes()).equals(Buffer.from(ownerKey)));
-    if (index < 0) return { status: 'confirmed' as const, feeLamports: tx.meta?.fee ?? null, confirmedNetLamports: null };
+    const requiredSignatures = tx.transaction.message.header?.numRequiredSignatures ?? 1;
+    if (index < 0 || index >= requiredSignatures) {
+      throw new HttpError(409, 'RECEIPT_OWNER_NOT_SIGNER', 'the claimed wallet is not a signer of this transaction');
+    }
     const pre = tx.meta?.preBalances?.[index] ?? null;
     const post = tx.meta?.postBalances?.[index] ?? null;
     const net = pre !== null && post !== null ? post - pre : null;

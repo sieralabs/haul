@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
                     onSignSell = { viewModel.executeSell(this) },
                     onNetworkChange = { viewModel.setNetwork(it) },
                     onWatch = { viewModel.setWatchAddress(it) },
+                    onOpenDemo = { viewModel.openMainnetDemoWallet() },
                     onLoadGenesis = { viewModel.loadGenesis() },
                     onLoadSkr = { viewModel.loadSkr() },
                 )

@@ -64,6 +64,25 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     if (network && session.network !== network) throw new HttpError(403, 'SESSION_NETWORK_MISMATCH', 'authenticated session does not match the requested network');
   }
 
+
+  function optionalMatchingSession(request: FastifyRequest, walletAddress: string, network?: string): boolean {
+    const token = bearerToken(request);
+    const session = token ? db.sessionFor(tokenHash(token)) : null;
+    return Boolean(session && session.walletAddress === walletAddress && (!network || session.network === network));
+  }
+
+  function hideWalletOnlyInventoryState<T>(payload: T): T {
+    const value = payload as { accounts?: Array<Record<string, unknown>> };
+    if (!value || !Array.isArray(value.accounts)) return payload;
+    return {
+      ...value,
+      accounts: value.accounts.map((account) => {
+        if (account.exclusionReason !== 'pinned by user') return { ...account, pinned: false };
+        return { ...account, pinned: false, excluded: false, exclusionReason: null };
+      }),
+    } as T;
+  }
+
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
   function consumeRateLimit(key: string, limit: number, windowMs: number): boolean {
     const now = Date.now();
@@ -83,7 +102,10 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     if (path === '/v1/prices') limit = 30;
     else if (path.startsWith('/v1/inventory/')) limit = 30;
     else if (path.startsWith('/v1/actions/')) limit = 20;
-    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : 'inventory'}`, limit, 60_000)) {
+    else if (path.startsWith('/v1/siws/')) limit = 12;
+    else if (path.startsWith('/v1/receipts/')) limit = 30;
+    else if (path.startsWith('/v1/skr/') || path.startsWith('/v1/genesis/')) limit = 20;
+    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : path.startsWith('/v1/receipts/') ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
       throw new HttpError(429, 'RATE_LIMITED', 'too many requests from this client; retry shortly');
     }
   });
@@ -134,7 +156,8 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   app.get('/v1/inventory/:address', async (request) => {
     const params = z.object({ address: solanaAddressSchema }).parse(request.params);
     const query = z.object({ network: networkSchema.default('mainnet'), watch: z.coerce.boolean().default(false) }).parse(request.query);
-    return inventory.inventory(params.address, query.network, query.watch);
+    const result = await inventory.inventory(params.address, query.network, query.watch);
+    return optionalMatchingSession(request, params.address, query.network) ? result : hideWalletOnlyInventoryState(result);
   });
 
   app.get('/v1/inventory/:address/snapshot', async (request) => {
@@ -142,7 +165,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     const query = z.object({ network: networkSchema.default('mainnet') }).parse(request.query);
     const snapshot = inventory.latestSnapshot(params.address, query.network);
     if (!snapshot) throw new HttpError(404, 'SNAPSHOT_NOT_FOUND', 'no cached inventory snapshot exists');
-    return snapshot;
+    return optionalMatchingSession(request, params.address, query.network) ? snapshot : hideWalletOnlyInventoryState(snapshot);
   });
 
   app.get('/v1/prices', async (request) => {
@@ -230,7 +253,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   app.get('/v1/receipts/:signature', async (request) => {
     const params = z.object({ signature: signatureSchema }).parse(request.params);
     z.object({ owner: solanaAddressSchema.optional(), network: networkSchema.default('mainnet').optional() }).parse(request.query);
-    return actions.refreshReceipt(params.signature);
+    const receipt = await actions.refreshReceipt(params.signature);
+    if (optionalMatchingSession(request, receipt.walletAddress, receipt.network)) return receipt;
+    return { ...receipt, retainedHoldings: [] };
   });
 
   app.post('/v1/siws/nonce', async (request) => {

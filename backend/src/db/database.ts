@@ -143,8 +143,12 @@ export class HaulDatabase {
   }
 
   saveInventorySnapshot(walletAddress: string, network: Network, payload: unknown): void {
-    this.db.prepare('INSERT INTO inventory_snapshots(wallet_address, network, payload_json) VALUES (?, ?, ?)')
-      .run(walletAddress, network, JSON.stringify(payload));
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM inventory_snapshots WHERE wallet_address = ? AND network = ?').run(walletAddress, network);
+      this.db.prepare('INSERT INTO inventory_snapshots(wallet_address, network, payload_json) VALUES (?, ?, ?)')
+        .run(walletAddress, network, JSON.stringify(payload));
+    });
+    tx();
   }
 
   latestInventorySnapshot(walletAddress: string, network: Network): unknown | null {
@@ -182,6 +186,7 @@ export class HaulDatabase {
   }
 
   storeNonce(nonce: string, walletAddress: string, domain: string, message: string, expiresAt: number): void {
+    this.db.prepare('DELETE FROM siws_nonces WHERE expires_at < ? OR used_at IS NOT NULL').run(Date.now());
     this.db.prepare('INSERT INTO siws_nonces(nonce, wallet_address, domain, message, expires_at) VALUES (?, ?, ?, ?, ?)')
       .run(nonce, walletAddress, domain, message, expiresAt);
   }

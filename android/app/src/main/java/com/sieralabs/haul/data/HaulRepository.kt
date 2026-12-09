@@ -36,14 +36,17 @@ class HaulRepository(
     private val networkKey = stringPreferencesKey("network")
     private val lastActiveAddressKey = stringPreferencesKey("last_active_address")
     private val sessionTokenKey = stringPreferencesKey("session_token")
-    private val pendingReceiptKey = stringPreferencesKey("pending_receipt_request")
+    private val pendingReceiptKey = stringPreferencesKey("pending_receipt_requests")
+    private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
     val lastActiveAddress: Flow<String?> = appContext.haulDataStore.data.map { it[lastActiveAddressKey] }
     val sessionToken: Flow<String?> = appContext.haulDataStore.data.map { it[sessionTokenKey] }
-    val pendingReceiptRequest: Flow<ReceiptRequest?> = appContext.haulDataStore.data.map { prefs ->
-        prefs[pendingReceiptKey]?.let { encoded -> runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull() }
+    val pendingReceiptRequests: Flow<List<ReceiptRequest>> = appContext.haulDataStore.data.map { prefs ->
+        prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+            runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+        }
     }
 
     suspend fun setWatchAddress(address: String?) {
@@ -62,11 +65,22 @@ class HaulRepository(
         appContext.haulDataStore.edit { it[networkKey] = network }
     }
 
-    suspend fun setSessionToken(token: String?) {
+    suspend fun setSessionToken(token: String?, expiresAtIso: String? = null) {
         api.sessionToken = token
         appContext.haulDataStore.edit { prefs ->
-            if (token.isNullOrBlank()) prefs.remove(sessionTokenKey) else prefs[sessionTokenKey] = token
+            if (token.isNullOrBlank()) {
+                prefs.remove(sessionTokenKey)
+                prefs.remove(sessionExpiresAtKey)
+            } else {
+                prefs[sessionTokenKey] = token
+                expiresAtIso?.let { prefs[sessionExpiresAtKey] = it }
+            }
         }
+    }
+
+    suspend fun sessionExpiresAtMillis(): Long? {
+        val raw = appContext.haulDataStore.data.first()[sessionExpiresAtKey] ?: return null
+        return runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
     }
 
     fun restoreSessionToken(token: String?) {
@@ -74,11 +88,22 @@ class HaulRepository(
     }
 
     suspend fun savePendingReceipt(request: ReceiptRequest) {
-        appContext.haulDataStore.edit { it[pendingReceiptKey] = json.encodeToString(ReceiptRequest.serializer(), request) }
+        appContext.haulDataStore.edit { prefs ->
+            val existing = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == request.signature }
+            prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+        }
     }
 
-    suspend fun clearPendingReceipt() {
-        appContext.haulDataStore.edit { it.remove(pendingReceiptKey) }
+    suspend fun clearPendingReceipt(signature: String) {
+        appContext.haulDataStore.edit { prefs ->
+            val remaining = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == signature }
+            if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
+            else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+        }
     }
 
     suspend fun notificationCursor(walletAddress: String, network: String): Set<String>? {

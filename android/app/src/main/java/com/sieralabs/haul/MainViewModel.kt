@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import com.funkatronics.encoders.Base58
 import com.sieralabs.haul.data.HaulRepository
 import com.sieralabs.haul.data.api.BurnClosePlanDto
 import com.sieralabs.haul.data.api.GenesisLaneDto
@@ -89,13 +90,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             repository.sessionToken.distinctUntilChanged().collect { token ->
-                repository.restoreSessionToken(token)
-                _uiState.update { it.copy(isSessionVerified = token != null) }
+                val expiresAt = repository.sessionExpiresAtMillis()
+                if (token != null && expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                    repository.setSessionToken(null)
+                    repository.restoreSessionToken(null)
+                    _uiState.update { it.copy(isSessionVerified = false) }
+                } else {
+                    repository.restoreSessionToken(token)
+                    _uiState.update { it.copy(isSessionVerified = token != null) }
+                }
             }
         }
         viewModelScope.launch {
-            repository.pendingReceiptRequest.collect { request ->
-                if (request != null) recoverPendingReceipt(request)
+            repository.pendingReceiptRequests.collect { requests ->
+                requests.forEach { request -> recoverPendingReceipt(request) }
             }
         }
         viewModelScope.launch { seekerConnect.restore() }
@@ -206,7 +214,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     signatureBase64 = Base64.encodeToString(result.signature, Base64.NO_WRAP),
                 ),
             )
-            repository.setSessionToken(verified.sessionToken)
+            repository.setSessionToken(verified.sessionToken, verified.sessionExpiresAt)
             refreshInventory().join()
             "Wallet connected and verified"
         }
@@ -230,6 +238,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             clearWalletScopedState()
             _uiState.update { it.copy(watchAddress = null) }
         }
+    }
+
+
+    fun openMainnetDemoWallet() = viewModelScope.launch {
+        if (_uiState.value.connectedAddress != null) {
+            _uiState.update { it.copy(error = "Disconnect the connected wallet before opening the read-only demo wallet") }
+            return@launch
+        }
+        val demo = "D2ehKLUQApN8ZxcANjwuTJC7bk7BMJn2voofXy17tCrs"
+        repository.setNetwork("mainnet")
+        if (_uiState.value.network != "mainnet") applyNetwork("mainnet", persist = false)
+        repository.setWatchAddress(demo)
     }
 
     fun setNetwork(network: String) {
@@ -331,8 +351,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val plan = state.burnPlan ?: return@launch
         val owner = state.connectedAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         performAction {
-            val signature = signAndSubmit(host, plan.transactionBase64, owner, plan.network)
+            val signed = signTransaction(host, plan.transactionBase64)
+            val signature = signed.signature
             val request = ReceiptRequest(
                 signature = signature,
                 owner = owner,
@@ -343,12 +366,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 grossReclaimLamports = plan.grossReclaimLamports,
             )
             repository.savePendingReceipt(request)
+            submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
             _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
-            repository.clearPendingReceipt()
             val reconciled = reconcileReceipt(receipt)
-            _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
-            refreshInventory().join()
+            if (reconciled.status != "pending") repository.clearPendingReceipt(signature)
+            if (isCurrentScope(generation, key)) {
+                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                refreshInventory().join()
+            }
             "Cleanup confirmed: $signature"
         }
     }
@@ -357,8 +383,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val preparation = state.sellPreparation ?: return@launch
         val owner = state.connectedAddress ?: return@launch
+        val generation = scopeGeneration
+        val key = scopeKey()
         performAction {
-            val signature = signAndSubmit(host, preparation.transactionBase64, owner, state.network)
+            val signed = signTransaction(host, preparation.transactionBase64)
+            val signature = signed.signature
             val request = ReceiptRequest(
                 signature = signature,
                 owner = owner,
@@ -368,12 +397,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 retainedHoldings = listOf(preparation.quote.inputMint),
             )
             repository.savePendingReceipt(request)
+            submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
             _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
-            repository.clearPendingReceipt()
             val reconciled = reconcileReceipt(receipt)
-            _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
-            refreshInventory().join()
+            if (reconciled.status != "pending") repository.clearPendingReceipt(signature)
+            if (isCurrentScope(generation, key)) {
+                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                refreshInventory().join()
+            }
             "Sell confirmed: $signature"
         }
     }
@@ -406,10 +438,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMessage() = _uiState.update { it.copy(message = null, error = null) }
 
-    private suspend fun signAndSubmit(host: ComponentActivity, transactionBase64: String, owner: String, network: String): String {
+    private data class SignedTransactionPayload(val transactionBase64: String, val signature: String)
+
+    private suspend fun signTransaction(host: ComponentActivity, transactionBase64: String): SignedTransactionPayload {
         val payload = Base64.decode(transactionBase64, Base64.DEFAULT)
         val signed = seekerConnect.signTransactions(host, listOf(payload)).first()
-        return repository.submitTransaction(owner, network, Base64.encodeToString(signed, Base64.NO_WRAP))
+        val signature = if (signed.size > 65 && signed[0].toInt() == 1) {
+            Base58.encodeToString(signed.copyOfRange(1, 65))
+        } else {
+            throw IOException("wallet returned a signed transaction without a readable signature")
+        }
+        return SignedTransactionPayload(Base64.encodeToString(signed, Base64.NO_WRAP), signature)
+    }
+
+    private suspend fun submitSignedTransaction(owner: String, network: String, signedTransactionBase64: String, expectedSignature: String) {
+        val submitted = repository.submitTransaction(owner, network, signedTransactionBase64)
+        if (submitted != expectedSignature) throw IOException("submitted signature did not match the wallet-signed transaction")
     }
 
     private suspend fun recordReceiptWithRetry(request: ReceiptRequest): ReceiptDto {
@@ -430,11 +474,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recoveringPendingReceipt = true
         try {
             val receipt = runCatching { recordReceiptWithRetry(request) }.getOrNull() ?: return
-            repository.clearPendingReceipt()
             val reconciled = reconcileReceipt(receipt)
+            if (reconciled.status != "pending") repository.clearPendingReceipt(request.signature)
             val state = _uiState.value
             if (state.connectedAddress == request.owner && state.network == request.network) {
-                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = null) }
+                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
             }
         } finally {
             recoveringPendingReceipt = false

@@ -118,6 +118,7 @@ export class ActionService {
     if (existing && (existing.walletAddress !== input.owner || existing.network !== input.network)) {
       throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'receipt signature is already bound to a different wallet or network');
     }
+    await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
     this.db.upsertReceipt({
       signature: input.signature,
       walletAddress: input.owner,

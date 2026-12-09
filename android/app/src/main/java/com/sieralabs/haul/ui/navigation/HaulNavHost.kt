@@ -80,6 +80,7 @@ fun HaulNavHost(
     onSignSell: () -> Unit,
     onNetworkChange: (String) -> Unit,
     onWatch: (String?) -> Unit,
+    onOpenDemo: () -> Unit,
     onLoadGenesis: () -> Unit,
     onLoadSkr: () -> Unit,
 ) {
@@ -148,7 +149,7 @@ fun HaulNavHost(
                 }
                 composable(Routes.Genesis) { GenesisScreen(state, onLoadGenesis) }
                 composable(Routes.Skr) { SkrScreen(state, onLoadSkr) }
-                composable(Routes.Watch) { WatchScreen(state, onWatch) }
+                composable(Routes.Watch) { WatchScreen(state, onWatch, onOpenDemo) }
                 composable(
                     route = Routes.Review,
                     deepLinks = listOf(navDeepLink { uriPattern = "haul://review/{tokenAccount}/{action}" }),
@@ -156,8 +157,8 @@ fun HaulNavHost(
                     val tokenAccount = entry.arguments?.getString("tokenAccount").orEmpty()
                     val action = entry.arguments?.getString("action").orEmpty()
                     var actionConsumed by remember(tokenAccount, action) { mutableStateOf(false) }
-                    LaunchedEffect(tokenAccount, action, state.connectedAddress, state.inventory) {
-                        if (!actionConsumed && tokenAccount != "selection" && state.connectedAddress != null) {
+                    LaunchedEffect(tokenAccount, action, state.connectedAddress, state.inventory, state.isSessionVerified) {
+                        if (!actionConsumed && tokenAccount != "selection" && state.connectedAddress != null && state.isSessionVerified) {
                             val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
                             if (token != null) {
                                 actionConsumed = true
