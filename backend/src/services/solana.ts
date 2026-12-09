@@ -1,0 +1,228 @@
+import {
+  AccountInfo,
+  Commitment,
+  Connection,
+  ParsedAccountData,
+  PublicKey,
+  Transaction,
+} from '@solana/web3.js';
+import {
+  createBurnCheckedInstruction,
+  createCloseAccountInstruction,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from '@solana/spl-token';
+import type { AppConfig } from '../config.js';
+import { HeliusClient } from '../clients/helius.js';
+import { HttpError } from '../errors.js';
+import type { BurnClosePlan, BurnClosePlanItem, Network, TokenProgramKind } from '../types.js';
+
+export interface RawTokenAccount {
+  tokenAccount: string;
+  mint: string;
+  owner: string;
+  closeAuthority: string | null;
+  programId: string;
+  programKind: TokenProgramKind;
+  balanceRaw: string;
+  balanceUi: number;
+  decimals: number;
+  lamports: number;
+  dataLength: number;
+  state: 'initialized' | 'uninitialized' | 'frozen';
+  isNative: boolean;
+  nftLike: boolean;
+  extensions: string[];
+}
+
+export function decodeTokenAccountData(data: Buffer): {
+  mint: string;
+  owner: string;
+  amountRaw: string;
+  state: 'initialized' | 'uninitialized' | 'frozen';
+  isNative: boolean;
+  closeAuthority: string | null;
+} {
+  if (data.length < 165) throw new Error(`token account data too short: ${data.length}`);
+  const stateByte = data.readUInt8(108);
+  const closeAuthorityOption = data.readUInt32LE(129);
+  return {
+    mint: new PublicKey(data.subarray(0, 32)).toBase58(),
+    owner: new PublicKey(data.subarray(32, 64)).toBase58(),
+    amountRaw: data.readBigUInt64LE(64).toString(),
+    state: stateByte === 1 ? 'initialized' : stateByte === 2 ? 'frozen' : 'uninitialized',
+    isNative: data.readUInt32LE(109) === 1,
+    closeAuthority: closeAuthorityOption === 1 ? new PublicKey(data.subarray(133, 165)).toBase58() : null,
+  };
+}
+
+export function token2022Extensions(data: Buffer): string[] {
+  if (data.length <= 166) return [];
+  const extensions: string[] = [];
+  let cursor = 166;
+  while (cursor + 4 <= data.length && extensions.length < 32) {
+    const type = data.readUInt16LE(cursor);
+    const length = data.readUInt16LE(cursor + 2);
+    if (length < 0 || cursor + 4 + length > data.length) break;
+    extensions.push(`type-${type}`);
+    cursor += 4 + length;
+  }
+  return extensions;
+}
+
+export function programKind(programId: PublicKey): TokenProgramKind {
+  if (programId.equals(TOKEN_2022_PROGRAM_ID)) return 'token-2022';
+  return 'spl-token';
+}
+
+export class SolanaService {
+  constructor(private config: AppConfig, private helius: HeliusClient) {}
+
+  connection(network: Network): Connection {
+    return new Connection(network === 'devnet' ? this.config.SOLANA_DEVNET_RPC_URL : this.helius.rpcUrl(network), {
+      commitment: 'confirmed',
+      confirmTransactionInitialTimeout: this.config.API_TIMEOUT_MS,
+    });
+  }
+
+  async solBalance(owner: string, network: Network): Promise<number> {
+    return this.connection(network).getBalance(new PublicKey(owner), 'confirmed');
+  }
+
+  async tokenAccounts(owner: string, network: Network): Promise<RawTokenAccount[]> {
+    const connection = this.connection(network);
+    const ownerKey = new PublicKey(owner);
+    const programs = [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID];
+    const all: RawTokenAccount[] = [];
+    for (const programId of programs) {
+      const parsedResponse = await connection.getParsedTokenAccountsByOwner(ownerKey, { programId }, 'confirmed');
+      const keys = parsedResponse.value.map((row) => row.pubkey);
+      const rawAccounts = keys.length > 0 ? await connection.getMultipleAccountsInfo(keys, 'confirmed') : [];
+      parsedResponse.value.forEach((row, index) => {
+        const accountData = row.account.data as ParsedAccountData;
+        const info = accountData.parsed?.info as Record<string, unknown> | undefined;
+        const tokenAmount = info?.tokenAmount as Record<string, unknown> | undefined;
+        const rawInfo = rawAccounts[index];
+        const rawBuffer = rawInfo?.data ? Buffer.from(rawInfo.data) : null;
+        const decoded = rawBuffer && rawBuffer.length >= 165 ? decodeTokenAccountData(rawBuffer) : null;
+        const balanceRaw = String(tokenAmount?.amount ?? decoded?.amountRaw ?? '0');
+        const decimals = Number(tokenAmount?.decimals ?? 0);
+        const uiAmount = typeof tokenAmount?.uiAmount === 'number' ? tokenAmount.uiAmount : Number(balanceRaw) / 10 ** decimals;
+        const dataLength = rawBuffer?.length ?? Number((row.account.data as unknown as { space?: number }).space ?? 0);
+        all.push({
+          tokenAccount: row.pubkey.toBase58(),
+          mint: String(info?.mint ?? decoded?.mint ?? ''),
+          owner: String(info?.owner ?? decoded?.owner ?? owner),
+          closeAuthority: decoded?.closeAuthority ?? null,
+          programId: programId.toBase58(),
+          programKind: programKind(programId),
+          balanceRaw,
+          balanceUi: uiAmount,
+          decimals,
+          lamports: row.account.lamports,
+          dataLength,
+          state: decoded?.state ?? 'initialized',
+          isNative: Boolean(info?.isNative ?? decoded?.isNative ?? false),
+          nftLike: decimals === 0 && balanceRaw === '1',
+          extensions: rawBuffer ? token2022Extensions(rawBuffer) : [],
+        });
+      });
+    }
+    return all.filter((account) => account.mint.length > 0);
+  }
+
+  async buildBurnClosePlan(input: {
+    owner: string;
+    network: Network;
+    accounts: RawTokenAccount[];
+    allowNonZeroBurn: boolean;
+    commitment?: Commitment;
+  }): Promise<BurnClosePlan> {
+    if (input.accounts.length === 0) throw new HttpError(400, 'EMPTY_SELECTION', 'no token accounts selected');
+    if (input.accounts.length > 12) throw new HttpError(400, 'TOO_MANY_ACCOUNTS', 'bounded batches are limited to 12 accounts');
+    const ownerKey = new PublicKey(input.owner);
+    const transaction = new Transaction();
+    const items: BurnClosePlanItem[] = [];
+    let gross = 0;
+    for (const account of input.accounts) {
+      const tokenAccountKey = new PublicKey(account.tokenAccount);
+      const mintKey = new PublicKey(account.mint);
+      const programId = new PublicKey(account.programId);
+      const balance = BigInt(account.balanceRaw);
+      if (balance > 0n) {
+        if (!input.allowNonZeroBurn) {
+          throw new HttpError(409, 'NONZERO_BALANCE_REQUIRES_APPROVAL', `account ${account.tokenAccount} has a nonzero balance`);
+        }
+        transaction.add(createBurnCheckedInstruction(tokenAccountKey, mintKey, ownerKey, balance, account.decimals, [], programId));
+        items.push({
+          tokenAccount: account.tokenAccount,
+          mint: account.mint,
+          programId: account.programId,
+          balanceRaw: account.balanceRaw,
+          decimals: account.decimals,
+          rentLamports: account.lamports,
+          action: 'burn-close',
+        });
+      } else {
+        items.push({
+          tokenAccount: account.tokenAccount,
+          mint: account.mint,
+          programId: account.programId,
+          balanceRaw: account.balanceRaw,
+          decimals: account.decimals,
+          rentLamports: account.lamports,
+          action: 'close',
+        });
+      }
+      transaction.add(createCloseAccountInstruction(tokenAccountKey, ownerKey, ownerKey, [], programId));
+      gross += account.lamports;
+    }
+
+    const connection = this.connection(input.network);
+    const latest = await connection.getLatestBlockhash(input.commitment ?? 'confirmed');
+    transaction.recentBlockhash = latest.blockhash;
+    transaction.feePayer = ownerKey;
+    const feeCalculator = await connection.getFeeForMessage(transaction.compileMessage(), 'confirmed');
+    const fee = feeCalculator.value ?? 5_000 * input.accounts.length;
+    const serialized = transaction.serialize({ requireAllSignatures: false, verifySignatures: false });
+    const simulation = await connection.simulateTransaction(transaction, undefined, true);
+    const simulationError = simulation.value.err ? JSON.stringify(simulation.value.err) : null;
+    return {
+      owner: input.owner,
+      network: input.network,
+      items,
+      grossReclaimLamports: gross,
+      estimatedNetworkFeeLamports: fee,
+      expectedNetLamports: gross - fee,
+      transactionBase64: Buffer.from(serialized).toString('base64'),
+      blockhash: latest.blockhash,
+      lastValidBlockHeight: latest.lastValidBlockHeight,
+      simulation: {
+        success: !simulation.value.err,
+        error: simulationError,
+        unitsConsumed: simulation.value.unitsConsumed ?? null,
+      },
+      expiresAt: new Date(Date.now() + 90_000).toISOString(),
+    };
+  }
+
+  async reconcileReceipt(signature: string, owner: string, network: Network) {
+    const connection = this.connection(network);
+    const tx = await connection.getTransaction(signature, {
+      commitment: 'confirmed',
+      maxSupportedTransactionVersion: 0,
+    });
+    if (!tx) return { status: 'pending' as const };
+    const ownerKey = new PublicKey(owner).toBytes();
+    const index = tx.transaction.message.staticAccountKeys.findIndex((key) => Buffer.from(key.toBytes()).equals(Buffer.from(ownerKey)));
+    if (index < 0) return { status: 'confirmed' as const, feeLamports: tx.meta?.fee ?? null, confirmedNetLamports: null };
+    const pre = tx.meta?.preBalances?.[index] ?? null;
+    const post = tx.meta?.postBalances?.[index] ?? null;
+    const net = pre !== null && post !== null ? post - pre : null;
+    return {
+      status: tx.meta?.err ? 'failed' as const : 'confirmed' as const,
+      feeLamports: tx.meta?.fee ?? null,
+      confirmedNetLamports: net,
+    };
+  }
+}

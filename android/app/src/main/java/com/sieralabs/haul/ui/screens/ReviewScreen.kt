@@ -1,0 +1,117 @@
+package com.sieralabs.haul.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.sieralabs.haul.HaulUiState
+import com.sieralabs.haul.ui.components.EmptyState
+import com.sieralabs.haul.ui.components.ErrorCard
+import com.sieralabs.haul.ui.components.LoadingRow
+import com.sieralabs.haul.ui.components.MetricTile
+import com.sieralabs.haul.ui.components.PremiumCard
+import com.sieralabs.haul.ui.components.formatSol
+import com.sieralabs.haul.ui.components.formatUsd
+import com.sieralabs.haul.ui.components.shortAddress
+import com.sieralabs.haul.ui.theme.Coral400
+import com.sieralabs.haul.ui.theme.Gold400
+import com.sieralabs.haul.ui.theme.Mint400
+import com.sieralabs.haul.ui.theme.Sky400
+import com.sieralabs.haul.ui.theme.TextMuted
+import com.sieralabs.haul.ui.theme.TextSecondary
+
+@Composable
+fun ReviewScreen(
+    state: HaulUiState,
+    onSignBurn: () -> Unit,
+    onSignSell: () -> Unit,
+    onBack: () -> Unit,
+    onReceipt: (String) -> Unit,
+) {
+    LaunchedEffect(state.receipt?.signature) {
+        state.receipt?.signature?.let(onReceipt)
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Review before signing", style = MaterialTheme.typography.headlineMedium, color = Mint400, fontWeight = FontWeight.Bold)
+            Text("No value moves until the wallet prompt is approved.", color = TextSecondary)
+        }
+        state.error?.let { item { ErrorCard(it) } }
+        if (state.isActionLoading) item { LoadingRow("Preparing or submitting the transaction…") }
+        state.burnPlan?.let { plan ->
+            item {
+                PremiumCard {
+                    Text("Burn + Reclaim review", style = MaterialTheme.typography.titleLarge)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        MetricTile("Gross rent", "${formatSol(plan.grossReclaimLamports)} SOL", accent = Gold400)
+                        MetricTile("Network fee", "${formatSol(plan.estimatedNetworkFeeLamports)} SOL", accent = Coral400)
+                        MetricTile("Expected net", "${formatSol(plan.expectedNetLamports)} SOL", accent = Mint400)
+                    }
+                    Text("Simulation: ${if (plan.simulation.success) "passed" else plan.simulation.error ?: "failed"}", color = if (plan.simulation.success) Mint400 else Coral400)
+                    Text("Blockhash valid through height ${plan.lastValidBlockHeight}. Plan expires ${plan.expiresAt}.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            items(plan.items, key = { it.tokenAccount }) { item ->
+                PremiumCard {
+                    Text(if (item.action == "close") "Close empty account" else "Checked burn then close", style = MaterialTheme.typography.titleMedium)
+                    Text(shortAddress(item.tokenAccount), color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        MetricTile("Balance", item.balanceRaw)
+                        MetricTile("Rent", "${formatSol(item.rentLamports)} SOL", accent = Gold400)
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
+                    Button(
+                        onClick = onSignBurn,
+                        enabled = !state.isActionLoading && plan.simulation.success,
+                        modifier = Modifier.weight(1.4f).semantics { contentDescription = "Sign burn and close cleanup transaction" },
+                    ) { Text("Approve and sign") }
+                }
+            }
+        }
+        state.sellPreparation?.let { preparation ->
+            item {
+                PremiumCard {
+                    Text("Sell review", style = MaterialTheme.typography.titleLarge)
+                    Text("Jupiter exact-size quote", color = TextSecondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        MetricTile("Input", preparation.quote.inAmountRaw)
+                        MetricTile("Quoted", "${formatSol(preparation.quote.outAmountRaw.toLongOrNull() ?: 0)} SOL", accent = Sky400)
+                        MetricTile("Minimum", "${formatSol(preparation.quote.minimumReceivedRaw.toLongOrNull() ?: 0)} SOL", accent = Mint400)
+                    }
+                    preparation.quote.priceImpactPct?.let { Text("Price impact: ${"%.4f".format(it)}%", color = if (it > 3) Coral400 else Gold400) }
+                    Text("The quote was fresh when this transaction was built. Confirm the wallet prompt only if the amounts still match.", color = TextSecondary)
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
+                    Button(onClick = onSignSell, enabled = !state.isActionLoading, modifier = Modifier.weight(1.4f)) { Text("Approve and sign") }
+                }
+            }
+        }
+        if (state.burnPlan == null && state.sellPreparation == null && !state.isActionLoading) {
+            item { EmptyState("Nothing is ready to sign", "Choose Keep, Sell, or Burn + Reclaim from the inbox. Haul will show exact fees and amounts here first.") }
+        }
+        item { Text("Data by CoinGecko API", color = TextMuted, style = MaterialTheme.typography.labelSmall) }
+    }
+}

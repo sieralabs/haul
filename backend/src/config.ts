@@ -1,0 +1,29 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config();
+
+const configSchema = z.object({
+  HOST: z.string().default('0.0.0.0'),
+  PORT: z.coerce.number().int().positive().default(3013),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  COINGECKO_BASE_URL: z.url().default('https://pro-api.coingecko.com/api/v3'),
+  COINGECKO_API_KEY: z.string().min(1),
+  COINGECKO_API_PLAN: z.string().default('pro'),
+  HELIUS_BASE_URL: z.url().default('https://mainnet.helius-rpc.com'),
+  HELIUS_API_KEY: z.string().min(1),
+  SOLANA_RPC_URL: z.url().default('https://api.mainnet-beta.solana.com'),
+  SOLANA_DEVNET_RPC_URL: z.url().default('https://api.devnet.solana.com'),
+  SIWS_DOMAIN: z.string().min(1).default('haul.sieralabs.com'),
+  DATABASE_PATH: z.string().default('./data/haul.db'),
+  HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional(),
+  API_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
+  API_MAX_LIMIT: z.coerce.number().int().positive().max(500).default(100),
+  COINGECKO_DAILY_BUDGET: z.coerce.number().int().positive().default(1_500),
+});
+
+export type AppConfig = z.infer<typeof configSchema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return configSchema.parse(env);
+}

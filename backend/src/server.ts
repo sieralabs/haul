@@ -1,0 +1,208 @@
+import Fastify, { FastifyInstance } from 'fastify';
+import { z, ZodError } from 'zod';
+import type { AppConfig } from './config.js';
+import { CoinGeckoClient } from './clients/coingecko.js';
+import { HeliusClient, extractInboundEvents, extractWebhookInboundEvents } from './clients/helius.js';
+import { JupiterClient } from './clients/jupiter.js';
+import { HaulDatabase } from './db/database.js';
+import { HttpError } from './errors.js';
+import { networkSchema, solanaAddressSchema, signatureSchema } from './util/validation.js';
+import { ActionService } from './services/actions.js';
+import { GenesisService } from './services/genesis.js';
+import { InventoryService } from './services/inventory.js';
+import { SiwsService } from './services/siws.js';
+import { SkrService } from './services/skr.js';
+import { SolanaService } from './services/solana.js';
+
+const mintListSchema = z.array(solanaAddressSchema).min(1).max(100);
+
+export interface BackendServices {
+  config: AppConfig;
+  db: HaulDatabase;
+  server: FastifyInstance;
+}
+
+export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATABASE_PATH)): BackendServices {
+  const app = Fastify({
+    logger: config.NODE_ENV !== 'test',
+    disableRequestLogging: config.NODE_ENV === 'production',
+    trustProxy: true,
+  });
+  const coingecko = new CoinGeckoClient(config);
+  const helius = new HeliusClient(config);
+  const jupiter = new JupiterClient(config);
+  const solana = new SolanaService(config, helius);
+  const inventory = new InventoryService(config, db, coingecko, helius, jupiter, solana);
+  const actions = new ActionService(config, db, solana, jupiter, inventory);
+  const genesis = new GenesisService(config);
+  const siws = new SiwsService(config, db);
+  const skr = new SkrService(config, coingecko);
+
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('cache-control', 'no-store');
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ZodError) {
+      reply.status(400).send({ error: { code: 'INVALID_REQUEST', message: 'request validation failed', details: error.issues } });
+      return;
+    }
+    if (error instanceof HttpError) {
+      reply.status(error.statusCode).send({ error: { code: error.code, message: error.message, details: error.details ?? null } });
+      return;
+    }
+    const fastifyError = error as { statusCode?: number; code?: string; message?: string };
+    if (typeof fastifyError.statusCode === 'number' && fastifyError.statusCode < 500) {
+      reply.status(fastifyError.statusCode).send({ error: { code: fastifyError.code ?? 'BAD_REQUEST', message: fastifyError.message ?? 'bad request' } });
+      return;
+    }
+    app.log.error(error);
+    reply.status(500).send({ error: { code: 'INTERNAL_ERROR', message: 'internal server error' } });
+  });
+
+  app.get('/health', async () => ({
+    ok: true,
+    service: 'haul-backend',
+    network: 'solana',
+    coingeckoBudget: coingecko.dailyUsage,
+    time: new Date().toISOString(),
+  }));
+
+  app.get('/v1/config/public', async () => ({
+    domain: config.SIWS_DOMAIN,
+    network: 'solana',
+    mainnetEnabled: true,
+    devnetEnabled: true,
+    attribution: 'Data by CoinGecko API',
+    skrMint: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+    sgtGroupAddress: 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te',
+  }));
+
+  app.get('/v1/inventory/:address', async (request) => {
+    const params = z.object({ address: solanaAddressSchema }).parse(request.params);
+    const query = z.object({ network: networkSchema.default('mainnet'), watch: z.coerce.boolean().default(false) }).parse(request.query);
+    return inventory.inventory(params.address, query.network, query.watch);
+  });
+
+  app.get('/v1/inventory/:address/snapshot', async (request) => {
+    const params = z.object({ address: solanaAddressSchema }).parse(request.params);
+    const query = z.object({ network: networkSchema.default('mainnet') }).parse(request.query);
+    const snapshot = inventory.latestSnapshot(params.address, query.network);
+    if (!snapshot) throw new HttpError(404, 'SNAPSHOT_NOT_FOUND', 'no cached inventory snapshot exists');
+    return snapshot;
+  });
+
+  app.get('/v1/prices', async (request) => {
+    const query = z.object({ mints: z.string().min(1) }).parse(request.query);
+    const mints = mintListSchema.parse(query.mints.split(',').map((mint) => mint.trim()).filter(Boolean));
+    const prices = await coingecko.tokenPrices(mints);
+    return {
+      network: 'solana',
+      attribution: 'Data by CoinGecko API',
+      prices: Object.fromEntries([...prices.entries()].map(([mint, price]) => [mint, price])),
+      fetchedAt: new Date().toISOString(),
+    };
+  });
+
+  app.post('/v1/pins', async (request) => {
+    const body = z.object({
+      walletAddress: solanaAddressSchema,
+      mint: solanaAddressSchema,
+      pinned: z.boolean(),
+    }).parse(request.body);
+    db.setPin(body.walletAddress, body.mint, body.pinned);
+    return { walletAddress: body.walletAddress, mint: body.mint, pinned: body.pinned };
+  });
+
+  app.post('/v1/actions/burn-close/prepare', async (request) => {
+    const body = z.object({
+      owner: solanaAddressSchema,
+      network: networkSchema.default('mainnet'),
+      tokenAccounts: z.array(solanaAddressSchema).min(1).max(12),
+      allowNonZeroBurn: z.boolean().default(false),
+    }).parse(request.body);
+    return actions.prepareBurnClose(body);
+  });
+
+  app.post('/v1/actions/sell/quote', async (request) => {
+    const body = z.object({
+      owner: solanaAddressSchema,
+      mint: solanaAddressSchema,
+      amountRaw: z.string().regex(/^\d+$/),
+    }).parse(request.body);
+    return actions.sellQuote(body.owner, body.mint, body.amountRaw);
+  });
+
+  app.post('/v1/actions/sell/prepare', async (request) => {
+    const body = z.object({
+      owner: solanaAddressSchema,
+      mint: solanaAddressSchema,
+      amountRaw: z.string().regex(/^\d+$/),
+    }).parse(request.body);
+    return actions.prepareSell(body.owner, body.mint, body.amountRaw);
+  });
+
+  app.post('/v1/receipts', async (request) => {
+    const body = z.object({
+      signature: signatureSchema,
+      owner: solanaAddressSchema,
+      network: networkSchema.default('mainnet'),
+      action: z.enum(['burn-close', 'sell']).default('burn-close'),
+      accountsClosed: z.array(solanaAddressSchema).default([]),
+      retainedHoldings: z.array(solanaAddressSchema).default([]),
+      grossReclaimLamports: z.number().int().nonnegative().optional(),
+    }).parse(request.body);
+    return actions.recordReceipt(body);
+  });
+
+  app.get('/v1/receipts/:signature', async (request) => {
+    const params = z.object({ signature: signatureSchema }).parse(request.params);
+    const query = z.object({ owner: solanaAddressSchema, network: networkSchema.default('mainnet') }).parse(request.query);
+    return actions.refreshReceipt(params.signature, query.owner, query.network);
+  });
+
+  app.post('/v1/siws/nonce', async (request) => {
+    const body = z.object({ walletAddress: solanaAddressSchema }).parse(request.body);
+    return siws.issueNonce(body.walletAddress);
+  });
+
+  app.post('/v1/siws/verify', async (request) => {
+    const body = z.object({
+      nonce: z.string().min(12),
+      walletAddress: solanaAddressSchema,
+      signedMessageBase64: z.string().optional(),
+      signatureBase64: z.string().min(16),
+    }).parse(request.body);
+    return siws.verify(body);
+  });
+
+  app.get('/v1/genesis/:address', async (request) => {
+    const params = z.object({ address: solanaAddressSchema }).parse(request.params);
+    return genesis.lane(params.address);
+  });
+
+  app.get('/v1/skr/:address', async (request) => {
+    const params = z.object({ address: solanaAddressSchema }).parse(request.params);
+    return skr.panel(params.address);
+  });
+
+  app.post('/v1/webhooks/helius', async (request, reply) => {
+    if (config.HELIUS_WEBHOOK_AUTH_HEADER) {
+      const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
+      if (provided !== config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
+    }
+    const payload = Array.isArray(request.body) ? request.body : [request.body];
+    const signature = typeof payload[0] === 'object' && payload[0] !== null && 'signature' in payload[0] ? String(payload[0].signature) : 'unknown';
+    const key = `helius:${signature}`;
+    const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(payload));
+    if (inserted.changes > 0) {
+      for (const event of extractWebhookInboundEvents(payload)) db.upsertInboundEvent(event);
+    }
+    reply.status(202).send({ accepted: true, duplicate: inserted.changes === 0 });
+  });
+
+  return { config, db, server: app };
+}

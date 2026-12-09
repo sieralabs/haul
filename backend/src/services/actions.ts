@@ -1,0 +1,141 @@
+import type { AppConfig } from '../config.js';
+import { JupiterClient } from '../clients/jupiter.js';
+import { HaulDatabase } from '../db/database.js';
+import { HttpError } from '../errors.js';
+import type { BurnClosePlan, Network, ReceiptRecord } from '../types.js';
+import { RawTokenAccount, SolanaService } from './solana.js';
+import { InventoryService } from './inventory.js';
+import { DEFAULT_EXCLUDED_MINTS, WRAPPED_SOL_MINT } from '../constants.js';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
+
+function ensureProgramAllowed(account: RawTokenAccount): void {
+  if (account.programId !== TOKEN_PROGRAM_ID.toBase58() && account.programId !== TOKEN_2022_PROGRAM_ID.toBase58()) {
+    throw new HttpError(409, 'UNSAFE_TOKEN_PROGRAM', `unsupported token program for ${account.tokenAccount}`);
+  }
+}
+
+export class ActionService {
+  constructor(
+    private config: AppConfig,
+    private db: HaulDatabase,
+    private solana: SolanaService,
+    private jupiter: JupiterClient,
+    private inventory: InventoryService,
+  ) {}
+
+  async prepareBurnClose(input: {
+    owner: string;
+    network: Network;
+    tokenAccounts: string[];
+    allowNonZeroBurn: boolean;
+  }): Promise<BurnClosePlan> {
+    const requested = [...new Set(input.tokenAccounts)];
+    if (requested.length === 0) throw new HttpError(400, 'EMPTY_SELECTION', 'no token accounts selected');
+    if (requested.length > 12) throw new HttpError(400, 'BATCH_TOO_LARGE', 'burn/close batches are bounded to 12 accounts');
+    const [inventoryAccounts, pins, sgtMints] = await Promise.all([
+      this.solana.tokenAccounts(input.owner, input.network),
+      Promise.resolve(this.db.pinsFor(input.owner)),
+      input.network === 'mainnet' ? this.inventory.sgtMints(input.owner) : Promise.resolve(new Set<string>()),
+    ]);
+    const byAccount = new Map(inventoryAccounts.map((account) => [account.tokenAccount, account]));
+    const selected = requested.map((tokenAccount) => {
+      const account = byAccount.get(tokenAccount);
+      if (!account) throw new HttpError(404, 'TOKEN_ACCOUNT_NOT_FOUND', `token account ${tokenAccount} is not owned by this wallet`);
+      const closeAuthority = account.closeAuthority ?? account.owner;
+      if (account.owner !== input.owner && closeAuthority !== input.owner) {
+        throw new HttpError(403, 'CLOSE_AUTHORITY_MISMATCH', `wallet is not owner or close authority for ${tokenAccount}`);
+      }
+      ensureProgramAllowed(account);
+      if (account.state !== 'initialized') throw new HttpError(409, 'ACCOUNT_NOT_CLOSABLE', `token account ${tokenAccount} is ${account.state}`);
+      if (account.isNative || account.mint === WRAPPED_SOL_MINT) throw new HttpError(409, 'EXCLUDED_WRAPPED_SOL', 'wrapped SOL is never bulk-burned');
+      if (DEFAULT_EXCLUDED_MINTS.has(account.mint)) throw new HttpError(409, 'EXCLUDED_ECOSYSTEM_ASSET', `${account.mint} is protected`);
+      if (sgtMints.has(account.mint)) throw new HttpError(409, 'EXCLUDED_SGT', 'Seeker Genesis Tokens are never bulk-burned');
+      if (pins.has(account.mint)) throw new HttpError(409, 'PINNED_HOLDING', `${account.mint} is pinned`);
+      if (account.nftLike) throw new HttpError(409, 'NFT_LIKE_EXCLUDED', 'NFT-like holdings are excluded from bulk burn');
+      return account;
+    });
+
+    const nonzero = selected.filter((account) => BigInt(account.balanceRaw) > 0n);
+    if (nonzero.length > 0 && !input.allowNonZeroBurn) {
+      throw new HttpError(409, 'NONZERO_BALANCE_REQUIRES_APPROVAL', 'nonzero balances require explicit burn approval');
+    }
+    if (input.network === 'mainnet') {
+      const quoteChecks = await Promise.all(nonzero.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw).catch(() => null)));
+      quoteChecks.forEach((quote, index) => {
+        if (!quote) throw new HttpError(409, 'NO_JUPITER_ROUTE', `${nonzero[index].mint} has no Jupiter route and cannot be selected`);
+      });
+    }
+
+    const plan = await this.solana.buildBurnClosePlan({
+      owner: input.owner,
+      network: input.network,
+      accounts: selected,
+      allowNonZeroBurn: input.allowNonZeroBurn,
+    });
+    if (!plan.simulation.success) {
+      throw new HttpError(409, 'SIMULATION_FAILED', 'transaction simulation failed', plan.simulation);
+    }
+    return plan;
+  }
+
+  async sellQuote(owner: string, mint: string, amountRaw: string) {
+    const quote = await this.jupiter.quoteExactIn(mint, amountRaw);
+    if (!quote) throw new HttpError(404, 'NO_JUPITER_ROUTE', 'no Jupiter route exists for the exact size');
+    return { owner, quote, attribution: 'Data by CoinGecko API' };
+  }
+
+  async prepareSell(owner: string, mint: string, amountRaw: string) {
+    const quote = await this.jupiter.quoteExactIn(mint, amountRaw);
+    if (!quote) throw new HttpError(404, 'NO_JUPITER_ROUTE', 'no Jupiter route exists for the exact size');
+    const transactionBase64 = await this.jupiter.buildSwapTransaction(quote.raw, owner);
+    return { owner, quote, transactionBase64, attribution: 'Data by CoinGecko API' };
+  }
+
+  async recordReceipt(input: {
+    signature: string;
+    owner: string;
+    network: Network;
+    action: string;
+    accountsClosed: string[];
+    retainedHoldings: string[];
+    grossReclaimLamports?: number;
+  }): Promise<ReceiptRecord> {
+    this.db.upsertReceipt({
+      signature: input.signature,
+      walletAddress: input.owner,
+      network: input.network,
+      action: input.action,
+      feeLamports: null,
+      grossReclaimLamports: input.grossReclaimLamports ?? null,
+      confirmedNetLamports: null,
+      accountsClosed: input.accountsClosed,
+      retainedHoldings: input.retainedHoldings,
+      status: 'pending',
+      confirmedAt: null,
+    });
+    return this.refreshReceipt(input.signature, input.owner, input.network);
+  }
+
+  async refreshReceipt(signature: string, owner: string, network: Network): Promise<ReceiptRecord> {
+    const current = this.db.getReceipt(signature);
+    if (!current) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
+    const chain = await this.solana.reconcileReceipt(signature, owner, network);
+    if (chain.status === 'pending') return current;
+    this.db.upsertReceipt({
+      signature,
+      walletAddress: owner,
+      network,
+      action: current.action,
+      feeLamports: chain.feeLamports ?? null,
+      grossReclaimLamports: current.grossReclaimLamports,
+      confirmedNetLamports: chain.confirmedNetLamports ?? null,
+      accountsClosed: current.accountsClosed,
+      retainedHoldings: current.retainedHoldings,
+      status: chain.status,
+      confirmedAt: new Date().toISOString(),
+    });
+    const updated = this.db.getReceipt(signature);
+    if (!updated) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
+    return updated;
+  }
+}
