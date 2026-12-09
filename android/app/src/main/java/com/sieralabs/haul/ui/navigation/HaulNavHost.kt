@@ -35,6 +35,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.sieralabs.haul.HaulUiState
 import com.sieralabs.haul.ui.components.HaulScreenBackground
@@ -152,13 +154,20 @@ fun HaulNavHost(
                 composable(Routes.Watch) { WatchScreen(state, onWatch, onOpenDemo) }
                 composable(
                     route = Routes.Review,
-                    deepLinks = listOf(navDeepLink { uriPattern = "haul://review/{tokenAccount}/{action}" }),
+                    arguments = listOf(
+                        navArgument("owner") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        navArgument("network") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    ),
+                    deepLinks = listOf(navDeepLink { uriPattern = "haul://review/{tokenAccount}/{action}?owner={owner}&network={network}" }),
                 ) { entry ->
                     val tokenAccount = entry.arguments?.getString("tokenAccount").orEmpty()
                     val action = entry.arguments?.getString("action").orEmpty()
-                    var actionConsumed by remember(tokenAccount, action) { mutableStateOf(false) }
-                    LaunchedEffect(tokenAccount, action, state.connectedAddress, state.inventory, state.isSessionVerified) {
-                        if (!actionConsumed && tokenAccount != "selection" && state.connectedAddress != null && state.isSessionVerified) {
+                    val originOwner = entry.arguments?.getString("owner")
+                    val originNetwork = entry.arguments?.getString("network")
+                    var actionConsumed by remember(tokenAccount, action, originOwner, originNetwork) { mutableStateOf(false) }
+                    LaunchedEffect(tokenAccount, action, originOwner, originNetwork, state.connectedAddress, state.network, state.inventory, state.isSessionVerified) {
+                        val scopeMatches = originOwner == null || (originOwner == state.connectedAddress && originNetwork == state.network)
+                        if (!actionConsumed && scopeMatches && tokenAccount != "selection" && state.connectedAddress != null && state.isSessionVerified) {
                             val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
                             if (token != null) {
                                 actionConsumed = true

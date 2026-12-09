@@ -37,7 +37,7 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
             }
             val baselineKeys = cachedBeforeRefresh.inboundEvents.map(::eventKey).toSet()
             val freshSinceBaseline = after.inboundEvents.filterNot { eventKey(it) in baselineKeys }
-            if (freshSinceBaseline.isNotEmpty() && notifyArrival(freshSinceBaseline.first().tokenAccount, freshSinceBaseline.size)) {
+            if (freshSinceBaseline.isNotEmpty() && notifyArrival(freshSinceBaseline.first().tokenAccount, freshSinceBaseline.size, address, network)) {
                 repository.saveNotificationCursor(address, network, currentKeys)
             } else if (freshSinceBaseline.isEmpty()) {
                 repository.saveNotificationCursor(address, network, currentKeys)
@@ -45,18 +45,18 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
             return Result.success()
         }
         val fresh = after.inboundEvents.filterNot { eventKey(it) in cursor }
-        if (fresh.isNotEmpty() && notifyArrival(fresh.first().tokenAccount, fresh.size)) {
+        if (fresh.isNotEmpty() && notifyArrival(fresh.first().tokenAccount, fresh.size, address, network)) {
             repository.saveNotificationCursor(address, network, currentKeys)
         }
         return Result.success()
     }
 
-    private fun notifyArrival(tokenAccount: String, count: Int): Boolean {
+    private fun notifyArrival(tokenAccount: String, count: Int, owner: String, network: String): Boolean {
         if (ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
-        val base = Intent(Intent.ACTION_VIEW, Uri.parse("haul://review/$tokenAccount/burn"), applicationContext, com.sieralabs.haul.MainActivity::class.java)
+        val base = Intent(Intent.ACTION_VIEW, Uri.parse("haul://review/$tokenAccount/burn?owner=$owner&network=$network"), applicationContext, com.sieralabs.haul.MainActivity::class.java)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         fun actionIntent(action: String): PendingIntent {
-            val intent = Intent(base).apply { data = Uri.parse("haul://review/$tokenAccount/$action") }
+            val intent = Intent(base).apply { data = Uri.parse("haul://review/$tokenAccount/$action?owner=$owner&network=$network") }
             return PendingIntent.getActivity(applicationContext, action.hashCode() + tokenAccount.hashCode(), intent, flags)
         }
         val open = PendingIntent.getActivity(applicationContext, tokenAccount.hashCode(), base, flags)
