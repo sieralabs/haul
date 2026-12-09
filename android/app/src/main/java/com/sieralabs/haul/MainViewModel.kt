@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.funkatronics.encoders.Base58
 import com.sieralabs.haul.data.HaulRepository
+import com.sieralabs.haul.data.api.ApiException
 import com.sieralabs.haul.data.api.BurnClosePlanDto
 import com.sieralabs.haul.data.api.GenesisLaneDto
 import com.sieralabs.haul.data.api.HaulApiClient
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -66,7 +68,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var seekerConnect = newSeekerConnect("mainnet")
     private var authorizationJob: Job? = null
     private var scopeGeneration = 0L
-    private var recoveringPendingReceipt = false
+    private val recoveringReceipts = mutableSetOf<String>()
 
     private val _uiState = MutableStateFlow(HaulUiState())
     val uiState: StateFlow<HaulUiState> = _uiState.asStateFlow()
@@ -91,13 +93,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.sessionToken.distinctUntilChanged().collect { token ->
                 val expiresAt = repository.sessionExpiresAtMillis()
-                if (token != null && expiresAt != null && expiresAt <= System.currentTimeMillis()) {
+                if (token != null && (expiresAt == null || expiresAt <= System.currentTimeMillis())) {
                     repository.setSessionToken(null)
                     repository.restoreSessionToken(null)
                     _uiState.update { it.copy(isSessionVerified = false) }
                 } else {
                     repository.restoreSessionToken(token)
                     _uiState.update { it.copy(isSessionVerified = token != null) }
+                    if (token != null) repository.pendingReceiptRequests.first().forEach { request -> recoverPendingReceipt(request) }
                 }
             }
         }
@@ -478,8 +481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun recoverPendingReceipt(request: ReceiptRequest) {
-        if (recoveringPendingReceipt) return
-        recoveringPendingReceipt = true
+        if (!recoveringReceipts.add(request.signature)) return
         try {
             repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
                 runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
@@ -495,7 +497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
             }
         } finally {
-            recoveringPendingReceipt = false
+            recoveringReceipts.remove(request.signature)
         }
     }
 
@@ -530,7 +532,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(message = message) }
         } catch (error: Exception) {
             val message = error.userMessage()
-            if (message.contains("SIWS_REQUIRED") || message.contains("session", ignoreCase = true) && message.contains("match", ignoreCase = true)) {
+            val apiCode = (error as? ApiException)?.code
+            if (apiCode in setOf("SIWS_REQUIRED", "SESSION_WALLET_MISMATCH", "SESSION_NETWORK_MISMATCH") || message.contains("session", ignoreCase = true) && message.contains("match", ignoreCase = true)) {
                 repository.setSessionToken(null)
                 _uiState.update { it.copy(isSessionVerified = false, error = "Wallet verification expired or changed. Tap Verify, then retry the action.") }
             } else {

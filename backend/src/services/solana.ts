@@ -223,6 +223,7 @@ export class SolanaService {
     const raw = Buffer.from(transactionBase64, 'base64');
     if (raw.length < 66 || raw.length > 10_000) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction payload is missing or oversized');
     if ((raw[0] & 0x80) !== 0) throw new HttpError(400, 'UNSUPPORTED_SIGNATURE_COUNT', 'transactions with extended compact signature counts are not supported');
+    if (raw[0] < 1) throw new HttpError(400, 'UNSIGNED_TRANSACTION', 'signed transaction payload does not contain a signature');
     return bs58.encode(raw.subarray(1, 65));
   }
 
