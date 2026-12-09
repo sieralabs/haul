@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
       - name: Install Android 37 SDK components
         run: yes | sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' >/dev/null
       - name: Decode release keystore
