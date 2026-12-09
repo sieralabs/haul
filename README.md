@@ -58,7 +58,7 @@ Important variables are listed in `backend/.env.example`. Real keys belong only 
 
 ## Android setup
 
-Requirements: Android SDK, JDK 17+, and the SDK platform matching `compileSdk` in `android/app/build.gradle.kts`.
+Requirements: Android SDK, JDK 21, and the SDK platform matching `compileSdk` in `android/app/build.gradle.kts`.
 
 ```bash
 cd android
