@@ -1,6 +1,12 @@
 # Haul
 
+[![CI](https://github.com/sieralabs/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/sieralabs/haul/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sieralabs/haul?include_prereleases)](https://github.com/sieralabs/haul/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **The Seeker inbox for everything that lands in your wallet.**
+
+[Download the signed Android APK](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.1.0.apk)
 
 Haul prices inbound Solana tokens with CoinGecko data, separates market mark / liquidity reserve / exact quoted proceeds, and helps a Seeker owner **Keep**, **Sell**, or **Burn + Reclaim** token-account rent through a wallet-signed native Android flow.
 
@@ -81,7 +87,7 @@ scripts/verify-apk-no-secrets.sh android/app/build/outputs/apk/release/app-relea
 
 ```text
 Android (Kotlin/Compose)
-  ├─ Seeker Connect / MWA: connect, authorize, sign, sign-and-send locally
+  ├─ Seeker Connect / MWA: connect, authorize, and sign locally
   ├─ Room: last inventory snapshot for offline viewing
   ├─ WorkManager: durable 15-minute reconciliation and arrival notifications
   └─ typed backend calls only; no direct CoinGecko/Helius key access
@@ -91,9 +97,11 @@ Backend (Fastify/TypeScript)
   ├─ Helius RPC/DAS/enhanced-history/webhook ingestion
   ├─ raw SPL Token + Token-2022 inventory parser using actual account lamports
   ├─ burn-checked-then-close transaction builder with simulation
+  ├─ wallet-scoped SIWS sessions for protected mutations
+  ├─ signed-transaction submission and receipt reconciliation
   ├─ Jupiter exact-size quote/swap preparation; no route means no Sell/Burn selection
   ├─ SIWS nonce verification and SGT ownership verification
-  └─ SQLite ledgers for events, snapshots, pins, receipts, webhooks, and nonces
+  └─ SQLite ledgers for events, snapshots, pins, sessions, receipts, webhooks, and nonces
 ```
 
 ## How CoinGecko API is used
@@ -134,15 +142,42 @@ CoinGecko responses are cached by freshness need and constrained by a server-sid
 - Helius webhook ingestion is implemented server-side but public webhook registration is environment-specific.
 - Production release signing requires CI secrets or local signing environment variables.
 
+## Screenshots
+
+| Inbox | Confirmed cleanup receipt |
+| --- | --- |
+| ![Haul inbox](docs/screenshots/inbox.png) | ![Haul receipt](docs/screenshots/receipt.png) |
+
 ## Demo and QA status
 
-Local verification completed so far:
+Verified locally on Android emulator `emulator-5554` (Android 35) with the Mobile Wallet Adapter Fake Wallet:
 
-- Backend typecheck, unit tests, and production build pass.
-- Backend live smoke tests returned real mainnet inventory, prices, Genesis verification, and SKR data for a public Seeker-owned wallet.
-- Android debug APK compiles and unit tests pass.
+1. Fresh debug install launched successfully.
+2. Network switched to devnet and the wallet connected through Seeker Connect/MWA.
+3. Sign-In-With-Solana was approved in Fake Wallet and verified by the backend; protected mutations now require the wallet-scoped session.
+4. A real empty devnet SPL token account was reviewed with simulation passed: gross rent `754475` lamports, network fee `5000` lamports, expected net `749475` lamports.
+5. Fake Wallet signed the transaction locally; the backend submitted the signed payload and reconciled the confirmed transaction.
+6. Confirmed receipt: `749475` lamports net, fee `5000`, one account closed.
 
-Emulator/device QA results will be recorded in the pull request after full connect/sign verification.
+Devnet transaction signature:
+
+```text
+eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh
+```
+
+Explorer: <https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet>
+
+Other verification completed:
+
+- Backend typecheck and unit tests pass.
+- Android debug/release builds and unit tests pass.
+- Release APK is signed locally and scanned for bundled backend keys.
+- Production backend is deployed at <https://haul.sieralabs.com/health>.
+
+## Download
+
+- [Signed release APK — haul-v0.1.0.apk](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.1.0.apk)
+- [GitHub release](https://github.com/sieralabs/haul/releases/tag/v0.1.0)
 
 ## License
 
