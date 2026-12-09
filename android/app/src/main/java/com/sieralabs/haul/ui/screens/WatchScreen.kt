@@ -47,6 +47,14 @@ fun WatchScreen(state: HaulUiState, onWatch: (String?) -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(onClick = { onWatch(input) }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Watch address") }
+                OutlinedButton(
+                    onClick = {
+                        input = "D2ehKLUQApN8ZxcANjwuTJC7bk7BMJn2voofXy17tCrs"
+                        onWatch(input)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open mainnet demo wallet") }
+                Text("The demo shortcut uses a real public wallet; it is read-only and never signs.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                 state.watchAddress?.let {
                     Text("Watching ${shortAddress(it)}", color = Gold400)
                     OutlinedButton(onClick = { input = ""; onWatch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Clear watch mode") }
