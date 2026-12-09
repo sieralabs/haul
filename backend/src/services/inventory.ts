@@ -131,7 +131,7 @@ export class InventoryService {
       pricedTokens: items.filter((item) => item.priceUsd !== null).length,
       totalMarketMarkUsd: items.reduce((sum, item) => sum + (item.marketMarkUsd ?? 0), 0),
       accounts: items.sort((a, b) => (b.marketMarkUsd ?? 0) - (a.marketMarkUsd ?? 0) || b.lamports - a.lamports),
-      inboundEvents: this.db.listInboundEvents(owner, this.config.API_MAX_LIMIT),
+      inboundEvents: network === 'mainnet' ? this.db.listInboundEvents(owner, this.config.API_MAX_LIMIT) : [],
       fetchedAt: new Date().toISOString(),
       priceReferenceOnly: network === 'devnet',
     };

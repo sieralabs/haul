@@ -16,7 +16,7 @@ const configSchema = z.object({
   SOLANA_DEVNET_RPC_URL: z.url().default('https://api.devnet.solana.com'),
   SIWS_DOMAIN: z.string().min(1).default('haul.sieralabs.com'),
   DATABASE_PATH: z.string().default('./data/haul.db'),
-  HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional().transform((value) => value && !/[replace-me|changeme|example]/i.test(value) ? value : undefined),
+  HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional().transform((value) => value?.trim() || undefined),
   TRUST_PROXY_CIDRS: z.string().default('127.0.0.1,::1,172.18.0.0/16'),
   API_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
   API_MAX_LIMIT: z.coerce.number().int().positive().max(500).default(100),
@@ -26,5 +26,10 @@ const configSchema = z.object({
 export type AppConfig = z.infer<typeof configSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  return configSchema.parse(env);
+  const config = configSchema.parse(env);
+  const placeholders = new Set(['replace-me', 'change-me', 'changeme', 'example', 'placeholder']);
+  if (config.HELIUS_WEBHOOK_AUTH_HEADER && placeholders.has(config.HELIUS_WEBHOOK_AUTH_HEADER.toLowerCase())) {
+    throw new Error('HELIUS_WEBHOOK_AUTH_HEADER is a placeholder; use a random secret or leave it empty to disable ingestion');
+  }
+  return config;
 }
