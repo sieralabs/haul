@@ -67,7 +67,7 @@ export class SiwsService {
     const sessionToken = randomBytes(32).toString('base64url');
     const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
     const sessionExpiresAt = Date.now() + 12 * 60 * 60 * 1000;
-    const network = signedMessage.includes('Chain: solana:devnet') ? 'devnet' as const : 'mainnet' as const;
+    const network = stored.message.includes('Chain: solana:devnet') ? 'devnet' as const : 'mainnet' as const;
     this.db.createSession(tokenHash, input.walletAddress, network, sessionExpiresAt);
     return {
       verified: true,

@@ -515,7 +515,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val message = action()
             _uiState.update { it.copy(message = message) }
         } catch (error: Exception) {
-            _uiState.update { it.copy(error = error.userMessage()) }
+            val message = error.userMessage()
+            if (message.contains("SIWS_REQUIRED") || message.contains("session", ignoreCase = true) && message.contains("match", ignoreCase = true)) {
+                repository.setSessionToken(null)
+                _uiState.update { it.copy(isSessionVerified = false, error = "Wallet verification expired or changed. Tap Verify, then retry the action.") }
+            } else {
+                _uiState.update { it.copy(error = message) }
+            }
         } finally {
             _uiState.update { it.copy(isActionLoading = false) }
         }
