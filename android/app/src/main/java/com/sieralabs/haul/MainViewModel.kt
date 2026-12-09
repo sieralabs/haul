@@ -366,11 +366,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 grossReclaimLamports = plan.grossReclaimLamports,
             )
             repository.savePendingReceipt(request)
+            repository.savePendingSignedTransaction(signature, signed.transactionBase64)
             submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
             _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
             val reconciled = reconcileReceipt(receipt)
-            if (reconciled.status != "pending") repository.clearPendingReceipt(signature)
+            if (reconciled.status != "pending") {
+                repository.clearPendingReceipt(signature)
+                repository.clearPendingSignedTransaction(signature)
+            }
             if (isCurrentScope(generation, key)) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
                 refreshInventory().join()
@@ -397,11 +401,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 retainedHoldings = listOf(preparation.quote.inputMint),
             )
             repository.savePendingReceipt(request)
+            repository.savePendingSignedTransaction(signature, signed.transactionBase64)
             submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
             _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
             val receipt = recordReceiptWithRetry(request)
             val reconciled = reconcileReceipt(receipt)
-            if (reconciled.status != "pending") repository.clearPendingReceipt(signature)
+            if (reconciled.status != "pending") {
+                repository.clearPendingReceipt(signature)
+                repository.clearPendingSignedTransaction(signature)
+            }
             if (isCurrentScope(generation, key)) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
                 refreshInventory().join()
@@ -473,9 +481,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (recoveringPendingReceipt) return
         recoveringPendingReceipt = true
         try {
+            repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
+                runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
+            }
             val receipt = runCatching { recordReceiptWithRetry(request) }.getOrNull() ?: return
             val reconciled = reconcileReceipt(receipt)
-            if (reconciled.status != "pending") repository.clearPendingReceipt(request.signature)
+            if (reconciled.status != "pending") {
+                repository.clearPendingReceipt(request.signature)
+                repository.clearPendingSignedTransaction(request.signature)
+            }
             val state = _uiState.value
             if (state.connectedAddress == request.owner && state.network == request.network) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }

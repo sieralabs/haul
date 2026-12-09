@@ -38,6 +38,7 @@ class HaulRepository(
     private val sessionTokenKey = stringPreferencesKey("session_token")
     private val pendingReceiptKey = stringPreferencesKey("pending_receipt_requests")
     private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
+    private val pendingSignedTransactionsKey = stringPreferencesKey("pending_signed_transactions")
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
@@ -103,6 +104,26 @@ class HaulRepository(
             }.filterNot { it.signature == signature }
             if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
             else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+        }
+    }
+
+    suspend fun savePendingSignedTransaction(signature: String, transactionBase64: String) {
+        appContext.haulDataStore.edit { prefs ->
+            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() }
+                .mapNotNull { it.split(':', limit = 2).takeIf { parts -> parts.size == 2 }?.let { parts -> parts[0] to parts[1] } }
+                .filterNot { it.first == signature }
+            prefs[pendingSignedTransactionsKey] = (entries + (signature to transactionBase64)).joinToString("\n") { "${it.first}:${it.second}" }
+        }
+    }
+
+    suspend fun pendingSignedTransaction(signature: String): String? {
+        return appContext.haulDataStore.data.first()[pendingSignedTransactionsKey].orEmpty().split('\n').firstOrNull { it.startsWith("$signature:") }?.substringAfter(':')
+    }
+
+    suspend fun clearPendingSignedTransaction(signature: String) {
+        appContext.haulDataStore.edit { prefs ->
+            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$signature:") }
+            if (entries.isEmpty()) prefs.remove(pendingSignedTransactionsKey) else prefs[pendingSignedTransactionsKey] = entries.joinToString("\n")
         }
     }
 

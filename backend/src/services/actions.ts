@@ -118,6 +118,11 @@ export class ActionService {
     if (existing && (existing.walletAddress !== input.owner || existing.network !== input.network)) {
       throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'receipt signature is already bound to a different wallet or network');
     }
+    const submitted = this.db.submittedTransaction(input.signature);
+    if (!submitted) throw new HttpError(409, 'RECEIPT_SUBMISSION_UNKNOWN', 'receipts must reference a transaction submitted through this wallet session');
+    if (submitted.walletAddress !== input.owner || submitted.network !== input.network) {
+      throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'submitted transaction is bound to a different wallet or network');
+    }
     await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
     this.db.upsertReceipt({
       signature: input.signature,

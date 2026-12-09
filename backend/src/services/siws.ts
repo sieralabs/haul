@@ -57,8 +57,14 @@ export class SiwsService {
     const signedMessage = input.signedMessageBase64
       ? new TextDecoder().decode(decodeBase64(input.signedMessageBase64, 'signedMessageBase64'))
       : stored.message;
-    if (!signedMessage.includes(stored.domain) || !signedMessage.includes(`Nonce: ${input.nonce}`) && !signedMessage.includes(input.nonce)) {
+    const nonceBound = signedMessage.includes(`Nonce: ${input.nonce}`);
+    if (!signedMessage.includes(stored.domain) || !nonceBound) {
       throw new HttpError(401, 'SIWS_MESSAGE_MISMATCH', 'signed message does not bind the issued nonce and domain');
+    }
+    const chainMatch = /^Chain(?: ID)?:\s*(?:solana:)?(mainnet|devnet|testnet)\s*$/im.exec(signedMessage);
+    const expectedNetwork = stored.message.includes('Chain: solana:devnet') ? 'devnet' : 'mainnet';
+    if (!chainMatch || chainMatch[1] !== expectedNetwork) {
+      throw new HttpError(401, 'SIWS_CHAIN_MISMATCH', 'signed message chain does not match the issued network');
     }
     const signature = decodeBase64(input.signatureBase64, 'signatureBase64');
     const publicKey = bs58.decode(input.walletAddress);
@@ -67,7 +73,7 @@ export class SiwsService {
     const sessionToken = randomBytes(32).toString('base64url');
     const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
     const sessionExpiresAt = Date.now() + 12 * 60 * 60 * 1000;
-    const network = stored.message.includes('Chain: solana:devnet') ? 'devnet' as const : 'mainnet' as const;
+    const network = expectedNetwork;
     this.db.createSession(tokenHash, input.walletAddress, network, sessionExpiresAt);
     return {
       verified: true,

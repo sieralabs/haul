@@ -13,6 +13,7 @@ import {
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from '@solana/spl-token';
+import bs58 from 'bs58';
 import type { AppConfig } from '../config.js';
 import { HeliusClient } from '../clients/helius.js';
 import { HttpError } from '../errors.js';
@@ -216,6 +217,13 @@ export class SolanaService {
       },
       expiresAt: new Date(Date.now() + 90_000).toISOString(),
     };
+  }
+
+  signatureForTransaction(transactionBase64: string): string {
+    const raw = Buffer.from(transactionBase64, 'base64');
+    if (raw.length < 66 || raw.length > 10_000) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction payload is missing or oversized');
+    if ((raw[0] & 0x80) !== 0) throw new HttpError(400, 'UNSUPPORTED_SIGNATURE_COUNT', 'transactions with extended compact signature counts are not supported');
+    return bs58.encode(raw.subarray(1, 65));
   }
 
   async submitTransaction(transactionBase64: string, network: Network): Promise<string> {

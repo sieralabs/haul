@@ -232,7 +232,10 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       transactionBase64: z.string().min(64).max(14_000),
     }).parse(request.body);
     requireWalletSession(request, body.owner, body.network);
+    const expectedSignature = solana.signatureForTransaction(body.transactionBase64);
+    db.recordSubmittedTransaction(expectedSignature, body.owner, body.network);
     const signature = await solana.submitTransaction(body.transactionBase64, body.network);
+    if (signature !== expectedSignature) throw new HttpError(409, 'SUBMIT_SIGNATURE_MISMATCH', 'submitted transaction signature did not match the signed payload');
     return { signature, network: body.network };
   });
 

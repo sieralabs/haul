@@ -84,6 +84,13 @@ export class HaulDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_siws_sessions_wallet ON siws_sessions(wallet_address, expires_at);
 
+      CREATE TABLE IF NOT EXISTS submitted_transactions (
+        signature TEXT PRIMARY KEY,
+        wallet_address TEXT NOT NULL,
+        network TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      );
+
       CREATE TABLE IF NOT EXISTS webhook_events (
         event_key TEXT PRIMARY KEY,
         payload_json TEXT NOT NULL,
@@ -166,6 +173,16 @@ export class HaulDatabase {
   setPin(walletAddress: string, mint: string, pinned: boolean): void {
     if (pinned) this.db.prepare('INSERT OR IGNORE INTO pins(wallet_address, mint) VALUES (?, ?)').run(walletAddress, mint);
     else this.db.prepare('DELETE FROM pins WHERE wallet_address = ? AND mint = ?').run(walletAddress, mint);
+  }
+
+  recordSubmittedTransaction(signature: string, walletAddress: string, network: Network): void {
+    this.db.prepare('INSERT OR IGNORE INTO submitted_transactions(signature, wallet_address, network) VALUES (?, ?, ?)')
+      .run(signature, walletAddress, network);
+  }
+
+  submittedTransaction(signature: string): { walletAddress: string; network: Network } | null {
+    const row = this.db.prepare('SELECT wallet_address, network FROM submitted_transactions WHERE signature = ?').get(signature) as Record<string, unknown> | undefined;
+    return row ? { walletAddress: String(row.wallet_address), network: String(row.network) as Network } : null;
   }
 
   createSession(tokenHash: string, walletAddress: string, network: Network, expiresAt: number): void {
