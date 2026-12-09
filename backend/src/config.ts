@@ -16,7 +16,7 @@ const configSchema = z.object({
   SOLANA_DEVNET_RPC_URL: z.url().default('https://api.devnet.solana.com'),
   SIWS_DOMAIN: z.string().min(1).default('haul.sieralabs.com'),
   DATABASE_PATH: z.string().default('./data/haul.db'),
-  HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional(),
+  HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional().transform((value) => value && !/[replace-me|changeme|example]/i.test(value) ? value : undefined),
   TRUST_PROXY_CIDRS: z.string().default('127.0.0.1,::1,172.18.0.0/16'),
   API_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
   API_MAX_LIMIT: z.coerce.number().int().positive().max(500).default(100),

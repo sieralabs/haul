@@ -108,6 +108,11 @@ class HaulRepository(
             }.filterNot { it.signature == signature }
             if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
             else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+            val legacyRemaining = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == signature }
+            if (legacyRemaining.isEmpty()) prefs.remove(legacyPendingReceiptKey)
+            else prefs[legacyPendingReceiptKey] = legacyRemaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
         }
     }
 

@@ -156,6 +156,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scopeGeneration += 1
         _uiState.update {
             it.copy(
+                isActionLoading = false,
                 inventory = null,
                 genesis = null,
                 skr = null,
@@ -175,6 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 network = network,
                 connectedAddress = null,
+                isActionLoading = false,
                 inventory = null,
                 genesis = null,
                 skr = null,

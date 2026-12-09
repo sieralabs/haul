@@ -35,7 +35,7 @@ export class ActionService {
     const [inventoryAccounts, pins, sgtMints] = await Promise.all([
       this.solana.tokenAccounts(input.owner, input.network),
       Promise.resolve(this.db.pinsFor(input.owner)),
-      input.network === 'mainnet' ? this.inventory.sgtMints(input.owner) : Promise.resolve(new Set<string>()),
+      input.network === 'mainnet' ? this.inventory.sgtMints(input.owner, false) : Promise.resolve(new Set<string>()),
     ]);
     const byAccount = new Map(inventoryAccounts.map((account) => [account.tokenAccount, account]));
     const selected = requested.map((tokenAccount) => {

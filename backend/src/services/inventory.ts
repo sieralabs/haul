@@ -41,12 +41,13 @@ export class InventoryService {
     private solana: SolanaService,
   ) {}
 
-  async sgtMints(owner: string): Promise<Set<string>> {
+  async sgtMints(owner: string, failOpen = true): Promise<Set<string>> {
     try {
       const rpc = createSolanaRpc(this.config.SOLANA_RPC_URL);
       const tokens = await getSeekerGenesisTokens(rpc, address(owner));
       return new Set(tokens.map((token) => String(token.mint)));
-    } catch {
+    } catch (error) {
+      if (!failOpen) throw error;
       return new Set();
     }
   }
