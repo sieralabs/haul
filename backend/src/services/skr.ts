@@ -35,8 +35,10 @@ export class SkrService {
     for (let page = 0; page < 3; page += 1) {
       const rows = await connection.getSignaturesForAddress(account, { limit: 100, before }, 'confirmed');
       if (rows.length === 0) return { unix: oldest, truncated: false };
+      for (const row of rows) {
+        if (typeof row.blockTime === 'number') oldest = oldest === null ? row.blockTime : Math.min(oldest, row.blockTime);
+      }
       const last = rows[rows.length - 1];
-      if (typeof last.blockTime === 'number') oldest = last.blockTime;
       if (rows.length < 100) return { unix: oldest, truncated: false };
       before = last.signature;
     }
@@ -125,7 +127,8 @@ export class SkrService {
         const startUnix = Math.min(...windows.map((window) => window.startUnix as number));
         const endUnix = Math.max(...windows.map((window) => window.endUnix));
         const chartFrom = Math.floor(startUnix / SKR_EPOCH_SECONDS) * SKR_EPOCH_SECONDS;
-        const chart = await this.coingecko.marketChartRange('seeker', chartFrom, endUnix).catch(() => null);
+        const chartTo = Math.floor((endUnix - 1) / SKR_EPOCH_SECONDS) * SKR_EPOCH_SECONDS + SKR_EPOCH_SECONDS;
+        const chart = await this.coingecko.marketChartRange('seeker', chartFrom, chartTo).catch(() => null);
         const prices = extractMarketChartPrices(chart);
         const rows = [];
         let truncatedEpochs = false;
