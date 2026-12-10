@@ -30,8 +30,8 @@ fun GenesisScreen(state: HaulUiState, onLoad: () -> Unit) {
     LaunchedEffect(state.activeAddress) { if (state.activeAddress != null) onLoad() }
     LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Text("Genesis lane", style = MaterialTheme.typography.headlineMedium, color = Mint400, fontWeight = FontWeight.Bold)
-            Text("Issuer-verified Seeker Genesis Token drops, separated from generic inbound transfers.", color = TextSecondary)
+            Text("SGT verification", style = MaterialTheme.typography.headlineMedium, color = Mint400, fontWeight = FontWeight.Bold)
+            Text("Verify Seeker Genesis Token ownership and protect those assets from cleanup actions.", color = TextSecondary)
         }
         state.error?.let { item { ErrorCard(it) } }
         if (state.isActionLoading) item { LoadingRow("Verifying SGT extensions…") }
@@ -40,7 +40,7 @@ fun GenesisScreen(state: HaulUiState, onLoad: () -> Unit) {
             state.activeAddress == null -> item { EmptyState("No wallet selected", "Connect a Seeker wallet or paste an address in watch mode to verify Genesis ownership.") }
             genesis == null -> item {
                 EmptyState("Verification not loaded", "Check Token-2022 group membership and metadata pointers for this wallet.")
-                Button(onClick = onLoad) { Text("Verify Genesis lane") }
+                Button(onClick = onLoad) { Text("Verify SGT ownership") }
             }
             genesis.drops.isEmpty() -> item { EmptyState("No verified Genesis drop", "This wallet does not currently hold a verified Seeker Genesis Token.") }
             else -> items(genesis.drops, key = { it.id }) { drop ->
