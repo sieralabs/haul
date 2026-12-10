@@ -69,8 +69,8 @@ private data class BottomTab(val route: String, val label: String, val icon: Ima
 
 private val tabs = listOf(
     BottomTab(Routes.Inbox, "Inbox", Icons.Filled.Inbox),
-    BottomTab(Routes.Genesis, "Genesis", Icons.Filled.VerifiedUser),
-    BottomTab(Routes.Skr, "SKR", Icons.AutoMirrored.Filled.ShowChart),
+    BottomTab(Routes.Genesis, "SGT", Icons.Filled.VerifiedUser),
+    BottomTab(Routes.Skr, "SKR Yield", Icons.AutoMirrored.Filled.ShowChart),
     BottomTab(Routes.Watch, "Watch", Icons.Filled.Visibility),
 )
 

@@ -88,6 +88,9 @@ fun ReviewScreen(
                     }
                     Text("Simulation: ${if (plan.simulation.success) "passed" else plan.simulation.error ?: "failed"}", color = if (plan.simulation.success) Mint400 else Coral400)
                     Text("Blockhash valid through height ${plan.lastValidBlockHeight}. Plan expires ${plan.expiresAt}.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                    if (plan.items.any { it.action != "close" }) {
+                        Text("Destructive action: nonzero token balances will be permanently burned before their empty accounts are closed. This cannot be undone.", color = Coral400, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             items(plan.items, key = { it.tokenAccount }) { item ->

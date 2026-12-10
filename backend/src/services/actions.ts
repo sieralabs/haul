@@ -59,13 +59,6 @@ export class ActionService {
     if (nonzero.length > 0 && !input.allowNonZeroBurn) {
       throw new HttpError(409, 'NONZERO_BALANCE_REQUIRES_APPROVAL', 'nonzero balances require explicit burn approval');
     }
-    if (input.network === 'mainnet') {
-      const quoteChecks = await Promise.all(nonzero.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw)));
-      quoteChecks.forEach((quote, index) => {
-        if (!quote) throw new HttpError(409, 'NO_JUPITER_ROUTE', `${nonzero[index].mint} has no Jupiter route and cannot be selected`);
-      });
-    }
-
     const plan = await this.solana.buildBurnClosePlan({
       owner: input.owner,
       network: input.network,
