@@ -75,6 +75,7 @@ fun InboxScreen(
     onReviewSelection: (List<String>) -> Unit,
     onSell: (String) -> Unit,
     onNetworkChange: (String) -> Unit,
+    onOpenDemo: () -> Unit,
 ) {
     var selected by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(state.inventory?.accounts, state.activeAddress, state.network) {
@@ -93,6 +94,7 @@ fun InboxScreen(
                 onDisconnect = onDisconnect,
                 onNetworkChange = onNetworkChange,
                 onRefresh = onRefresh,
+                onOpenDemo = onOpenDemo,
             )
         }
         state.error?.let { item { ErrorCard(it) } }
@@ -170,6 +172,7 @@ private fun InboxHero(
     onDisconnect: () -> Unit,
     onNetworkChange: (String) -> Unit,
     onRefresh: () -> Unit,
+    onOpenDemo: () -> Unit,
 ) {
     PremiumCard {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -195,21 +198,28 @@ private fun InboxHero(
                 ),
             )
         }
+        val active = state.activeAddress
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Reclaimable rent", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+            Text(if (active == null) "Wallet inventory" else "Reclaimable rent", color = TextMuted, style = MaterialTheme.typography.labelSmall)
             Text(
-                "${formatSol(state.inventory?.reclaimableLamports ?: 0)} SOL",
+                if (active == null) "Ready to recover" else "${formatSol(state.inventory?.reclaimableLamports ?: 0)} SOL",
                 style = MaterialTheme.typography.displaySmall,
                 color = Gold400,
                 fontWeight = FontWeight.ExtraBold,
             )
+            if (active == null) {
+                Text(
+                    "Connect your Seeker wallet or inspect a live public wallet with real market data.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            MetricTile("Market mark", formatUsd(state.inventory?.totalMarketMarkUsd), accent = Mint400)
-            MetricTile("Priced", "${state.inventory?.pricedTokens ?: 0}", accent = Sky400)
-            MetricTile("SOL balance", "${formatSol(state.inventory?.solBalanceLamports ?: 0)}", accent = TextPrimary)
+            MetricTile("Market mark", if (active == null) "—" else formatUsd(state.inventory?.totalMarketMarkUsd), accent = Mint400)
+            MetricTile("Priced", if (active == null) "—" else "${state.inventory?.pricedTokens ?: 0}", accent = Sky400)
+            MetricTile("SOL balance", if (active == null) "—" else formatSol(state.inventory?.solBalanceLamports ?: 0), accent = TextPrimary)
         }
-        val active = state.activeAddress
         if (active == null) {
             Button(
                 onClick = onConnect,
@@ -218,6 +228,13 @@ private fun InboxHero(
                 colors = ButtonDefaults.buttonColors(containerColor = Mint400, contentColor = Color(0xFF03110C)),
             ) {
                 Text(if (state.isWalletLoading) "Opening wallet…" else "Connect Seeker wallet", fontWeight = FontWeight.ExtraBold)
+            }
+            OutlinedButton(
+                onClick = onOpenDemo,
+                enabled = !state.isWalletLoading,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Text("Explore live mainnet demo", fontWeight = FontWeight.Bold)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
