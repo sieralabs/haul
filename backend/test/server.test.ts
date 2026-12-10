@@ -104,6 +104,34 @@ describe('API safety boundaries', () => {
     expect(instance.db.getReceipt(signature)?.status).toBe('pending');
   });
 
+  it('ingests an authenticated webhook transaction atomically', async () => {
+    instance = buildServer({ ...config, HELIUS_WEBHOOK_AUTH_HEADER: 'test-webhook-secret' });
+    const response = await instance.server.inject({
+      method: 'POST',
+      url: '/v1/webhooks/helius',
+      headers: { authorization: 'test-webhook-secret' },
+      payload: [{
+        signature: 'webhook-signature-1',
+        timestamp: 123,
+        tokenTransfers: [{ toUserAccount: 'wallet', toTokenAccount: 'token-account', mint: 'mint', tokenAmount: '10' }],
+      }],
+    });
+    expect(response.statusCode).toBe(202);
+    expect(instance.db.listInboundEvents('wallet')).toHaveLength(1);
+    const duplicate = await instance.server.inject({
+      method: 'POST',
+      url: '/v1/webhooks/helius',
+      headers: { authorization: 'test-webhook-secret' },
+      payload: [{
+        signature: 'webhook-signature-1',
+        timestamp: 123,
+        tokenTransfers: [{ toUserAccount: 'wallet', toTokenAccount: 'token-account', mint: 'mint', tokenAmount: '10' }],
+      }],
+    });
+    expect(duplicate.statusCode).toBe(202);
+    expect(instance.db.listInboundEvents('wallet')).toHaveLength(1);
+  });
+
   it('rejects webhook ingestion when webhook auth is not configured', async () => {
     instance = buildServer(config);
     const response = await instance.server.inject({ method: 'POST', url: '/v1/webhooks/helius', payload: [] });

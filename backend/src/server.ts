@@ -45,8 +45,19 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
   function consumeRateLimit(key: string, limit: number, windowMs: number): boolean {
     const now = Date.now();
+    if (rateBuckets.size > 10_000) {
+      for (const [bucketKey, bucket] of rateBuckets) {
+        if (bucket.resetAt <= now) rateBuckets.delete(bucketKey);
+      }
+      while (rateBuckets.size > 10_000) {
+        const oldest = rateBuckets.keys().next().value;
+        if (oldest === undefined) break;
+        rateBuckets.delete(oldest);
+      }
+    }
     const current = rateBuckets.get(key);
     if (!current || current.resetAt <= now) {
+      rateBuckets.delete(key);
       rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
       return true;
     }
@@ -65,8 +76,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     else if (path.startsWith('/v1/actions/')) limit = 20;
     else if (path.startsWith('/v1/siws/')) limit = 12;
     else if (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) limit = 30;
+    else if (path === '/v1/pins') limit = 20;
     else if (path.startsWith('/v1/skr/') || path.startsWith('/v1/genesis/')) limit = 20;
-    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
+    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : path === '/v1/pins' ? 'pins' : (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
       throw new HttpError(429, 'RATE_LIMITED', 'too many requests from this client; retry shortly');
     }
   });
