@@ -60,7 +60,7 @@ export class ActionService {
       throw new HttpError(409, 'NONZERO_BALANCE_REQUIRES_APPROVAL', 'nonzero balances require explicit burn approval');
     }
     if (input.network === 'mainnet') {
-      const quoteChecks = await Promise.all(nonzero.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw).catch(() => null)));
+      const quoteChecks = await Promise.all(nonzero.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw)));
       quoteChecks.forEach((quote, index) => {
         if (!quote) throw new HttpError(409, 'NO_JUPITER_ROUTE', `${nonzero[index].mint} has no Jupiter route and cannot be selected`);
       });
@@ -154,7 +154,15 @@ export class ActionService {
     let stored = this.db.getReceipt(input.signature);
     if (!stored) throw new HttpError(500, 'RECEIPT_INSERT_FAILED', 'receipt could not be recorded');
     if (!inserted && terminal && (stored.status === 'pending' || stored.status === 'expired')) {
-      this.db.upsertReceipt(initialReceipt);
+      this.db.upsertReceipt({
+        ...initialReceipt,
+        action: stored.action,
+        grossReclaimLamports: stored.grossReclaimLamports,
+        accountsClosed: chain.status === 'confirmed'
+          ? stored.action === 'burn-close' ? chain.closedTokenAccounts ?? [] : []
+          : [],
+        retainedHoldings: stored.retainedHoldings,
+      });
       stored = this.db.getReceipt(input.signature);
       if (!stored) throw new HttpError(500, 'RECEIPT_INSERT_FAILED', 'receipt could not be recorded');
     }

@@ -96,8 +96,10 @@ export class InventoryService {
     const quotableAccountSet = new Set(quotableAccounts.map((account) => account.tokenAccount));
     const quoteResults = await Promise.allSettled(quoteCandidates.map((account) => this.jupiter.quoteExactIn(account.mint, account.balanceRaw)));
     const quoteByAccount = new Map<string, Awaited<ReturnType<JupiterClient['quoteExactIn']>>>();
+    const quoteErroredAccounts = new Set<string>();
     quoteResults.forEach((result, index) => {
       if (result.status === 'fulfilled') quoteByAccount.set(quoteCandidates[index].tokenAccount, result.value);
+      else quoteErroredAccounts.add(quoteCandidates[index].tokenAccount);
     });
 
     const solUsd = simple.solana ?? null;
@@ -113,11 +115,13 @@ export class InventoryService {
         ? 'unsupported_network' as const
         : account.balanceRaw === '0' || account.nftLike
           ? 'not_applicable' as const
-          : quoteCandidateAccounts.has(account.tokenAccount)
-            ? 'unavailable' as const
-            : quotableAccountSet.has(account.tokenAccount)
-              ? 'not_queried' as const
-              : 'not_applicable' as const,
+          : quoteErroredAccounts.has(account.tokenAccount)
+            ? 'not_queried' as const
+            : quoteCandidateAccounts.has(account.tokenAccount)
+              ? 'unavailable' as const
+              : quotableAccountSet.has(account.tokenAccount)
+                ? 'not_queried' as const
+                : 'not_applicable' as const,
       solUsd,
     }));
 

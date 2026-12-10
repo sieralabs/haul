@@ -32,11 +32,10 @@ function dataAttributes(payload: unknown): Record<string, unknown> {
 
 
 function authorityRenounced(value: unknown): boolean | null {
-  if (typeof value === 'boolean') return value;
   if (typeof value === 'string') {
     const normalized = value.toLowerCase();
-    if (normalized === 'no' || normalized === 'renounced' || normalized === 'true') return true;
-    if (normalized === 'yes' || normalized === 'active' || normalized === 'false') return false;
+    if (normalized === 'no' || normalized === 'renounced') return true;
+    if (normalized === 'yes' || normalized === 'active') return false;
   }
   return null;
 }

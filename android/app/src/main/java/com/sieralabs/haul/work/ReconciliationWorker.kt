@@ -14,13 +14,28 @@ import androidx.work.WorkerParameters
 import com.sieralabs.haul.BuildConfig
 import com.sieralabs.haul.R
 import com.sieralabs.haul.data.HaulRepository
+import com.sieralabs.haul.data.ReceiptPipeline
 import com.sieralabs.haul.data.api.HaulApiClient
 import kotlinx.coroutines.flow.first
 
 class ReconciliationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repository = HaulRepository(applicationContext, HaulApiClient(BuildConfig.BACKEND_BASE_URL))
+        repository.restoreSessionToken(repository.sessionToken.first())
+        val receiptPipeline = ReceiptPipeline(repository)
         val network = repository.network.first()
+        repository.pendingReceiptRequests.first().filter { it.network == network }.forEach { request ->
+            repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
+                runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
+            }
+            val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull()
+            if (receipt != null) {
+                val reconciled = receiptPipeline.reconcileReceipt(receipt)
+                if (reconciled.status != "pending" && reconciled.status != "expired") {
+                    repository.clearPendingRecovery(request.signature)
+                }
+            }
+        }
         val address = repository.lastActiveAddress.first() ?: repository.watchAddress.first() ?: return Result.success()
         fun eventKey(event: com.sieralabs.haul.data.api.InboundEventDto) = "${event.signature}:${event.instructionIndex}:${event.tokenAccount}"
         val cachedBeforeRefresh = repository.cachedInventory(address, network)

@@ -67,7 +67,10 @@ export function registerActionRoutes(app: FastifyInstance, deps: {
       if (existing && existing.network !== body.network) {
         throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
       }
-      if (!existing) db.recordSubmittedTransaction(expectedSignature, body.owner, body.network, false);
+      if (!existing) {
+        await solana.preflightSignedTransaction(body.transactionBase64, body.network);
+        db.recordSubmittedTransaction(expectedSignature, body.owner, body.network, false);
+      }
       let signature: string;
       try {
         signature = await solana.submitTransaction(body.transactionBase64, body.network);

@@ -149,6 +149,44 @@ describe('receipt reconciliation terminal states', () => {
     db.close();
   });
 
+  it('preserves stored receipt metadata when a racing terminal result promotes it', async () => {
+    const verifiedAccount = Keypair.generate().publicKey.toBase58();
+    const { db, service } = serviceWithChain([
+      { status: 'confirmed', feeLamports: 5000, confirmedNetLamports: 740000, closedTokenAccounts: [verifiedAccount] },
+    ]);
+    const signature = Keypair.generate().publicKey.toBase58();
+    const owner = Keypair.generate().publicKey.toBase58();
+    db.recordSubmittedTransaction(signature, owner, 'devnet', true);
+    db.upsertReceipt({
+      signature,
+      walletAddress: owner,
+      network: 'devnet',
+      action: 'burn-close',
+      feeLamports: null,
+      grossReclaimLamports: 2039040,
+      confirmedNetLamports: null,
+      accountsClosed: ['stored-account'],
+      retainedHoldings: ['stored-mint'],
+      status: 'pending',
+      confirmedAt: null,
+    });
+    const promoted = await service.recordReceipt({
+      signature,
+      owner,
+      network: 'devnet',
+      action: 'sell',
+      accountsClosed: ['attacker-account'],
+      retainedHoldings: [],
+      grossReclaimLamports: 1,
+    });
+    expect(promoted.status).toBe('confirmed');
+    expect(promoted.action).toBe('burn-close');
+    expect(promoted.accountsClosed).toEqual([verifiedAccount]);
+    expect(promoted.retainedHoldings).toEqual(['stored-mint']);
+    expect(promoted.grossReclaimLamports).toBe(2039040);
+    db.close();
+  });
+
   it('keeps chain-proven failed receipts terminal', async () => {
     const { db, service } = serviceWithChain([
       { status: 'failed', feeLamports: 5000, confirmedNetLamports: -5000 },

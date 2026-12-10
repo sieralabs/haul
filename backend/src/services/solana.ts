@@ -61,6 +61,12 @@ export function decodeTokenAccountData(data: Buffer): {
   };
 }
 
+
+function decodeMintDecimals(data: Buffer | null): number | null {
+  if (!data || data.length < 45) return null;
+  return data.readUInt8(44);
+}
+
 export function token2022Extensions(data: Buffer): string[] {
   if (data.length <= 166) return [];
   const extensions: string[] = [];
@@ -135,20 +141,43 @@ export class SolanaService {
       for (let start = 0; start < keys.length; start += 100) {
         rawAccounts.push(...await connection.getMultipleAccountsInfo(keys.slice(start, start + 100), 'confirmed'));
       }
+      const decodedRows = parsedResponse.value.map((row, index) => {
+        const rawInfo = rawAccounts[index];
+        const rawBuffer = rawInfo?.data ? Buffer.from(rawInfo.data) : null;
+        return {
+          rawBuffer,
+          decoded: rawBuffer && rawBuffer.length >= 165 ? decodeTokenAccountData(rawBuffer) : null,
+        };
+      });
+      const mintKeys = [...new Set(parsedResponse.value.map((row, index) => {
+        const accountData = row.account.data as ParsedAccountData;
+        const info = accountData.parsed?.info as Record<string, unknown> | undefined;
+        return String(info?.mint ?? decodedRows[index].decoded?.mint ?? '');
+      }).filter(Boolean))].map((mint) => new PublicKey(mint));
+      const mintDecimals = new Map<string, number>();
+      for (let start = 0; start < mintKeys.length; start += 100) {
+        const batch = mintKeys.slice(start, start + 100);
+        const mintRows = await connection.getMultipleAccountsInfo(batch, 'confirmed');
+        batch.forEach((key, index) => {
+          const decimals = decodeMintDecimals(mintRows[index]?.data ? Buffer.from(mintRows[index].data) : null);
+          if (decimals !== null) mintDecimals.set(key.toBase58(), decimals);
+        });
+      }
       parsedResponse.value.forEach((row, index) => {
         const accountData = row.account.data as ParsedAccountData;
         const info = accountData.parsed?.info as Record<string, unknown> | undefined;
         const tokenAmount = info?.tokenAmount as Record<string, unknown> | undefined;
-        const rawInfo = rawAccounts[index];
-        const rawBuffer = rawInfo?.data ? Buffer.from(rawInfo.data) : null;
-        const decoded = rawBuffer && rawBuffer.length >= 165 ? decodeTokenAccountData(rawBuffer) : null;
+        const { rawBuffer, decoded } = decodedRows[index];
         const balanceRaw = String(tokenAmount?.amount ?? decoded?.amountRaw ?? '0');
-        const decimals = Number(tokenAmount?.decimals ?? 0);
+        const mintAddress = String(info?.mint ?? decoded?.mint ?? '');
+        const parsedDecimals = typeof tokenAmount?.decimals === 'number' ? tokenAmount.decimals : null;
+        const decimals = parsedDecimals ?? mintDecimals.get(mintAddress);
+        if (decimals === undefined || decimals === null) return;
         const uiAmount = typeof tokenAmount?.uiAmount === 'number' ? tokenAmount.uiAmount : Number(balanceRaw) / 10 ** decimals;
         const dataLength = rawBuffer?.length ?? Number((row.account.data as unknown as { space?: number }).space ?? 0);
         all.push({
           tokenAccount: row.pubkey.toBase58(),
-          mint: String(info?.mint ?? decoded?.mint ?? ''),
+          mint: mintAddress,
           owner: String(info?.owner ?? decoded?.owner ?? owner),
           closeAuthority: decoded?.closeAuthority ?? null,
           programId: programId.toBase58(),
@@ -162,7 +191,7 @@ export class SolanaService {
           isNative: Boolean(info?.isNative ?? decoded?.isNative ?? false),
           isAssociatedTokenAccount: (() => {
             try {
-              return getAssociatedTokenAddressSync(new PublicKey(String(info?.mint ?? decoded?.mint ?? '')), ownerKey, false, programId).equals(row.pubkey);
+              return getAssociatedTokenAddressSync(new PublicKey(mintAddress), ownerKey, false, programId).equals(row.pubkey);
             } catch {
               return false;
             }
@@ -282,6 +311,20 @@ export class SolanaService {
       throw new HttpError(403, 'TRANSACTION_SIGNATURE_INVALID', 'first transaction signature does not verify for the authenticated wallet');
     }
     return bs58.encode(firstSignature);
+  }
+
+  async preflightSignedTransaction(transactionBase64: string, network: Network): Promise<void> {
+    const raw = Buffer.from(transactionBase64, 'base64');
+    if (raw.length < 64 || raw.length > 10_000) throw new HttpError(400, 'INVALID_TRANSACTION_PAYLOAD', 'signed transaction payload is missing or oversized');
+    const connection = this.connection(network);
+    const simulation = await connection.simulateTransaction(VersionedTransaction.deserialize(raw), {
+      commitment: 'confirmed',
+      replaceRecentBlockhash: false,
+      sigVerify: true,
+    });
+    if (simulation.value.err) {
+      throw new HttpError(409, 'SUBMIT_SIMULATION_FAILED', 'signed transaction failed preflight simulation and was not broadcast', simulation.value.err);
+    }
   }
 
   async submitTransaction(transactionBase64: string, network: Network): Promise<string> {

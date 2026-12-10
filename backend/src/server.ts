@@ -64,9 +64,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     else if (path.startsWith('/v1/inventory/')) limit = 30;
     else if (path.startsWith('/v1/actions/')) limit = 20;
     else if (path.startsWith('/v1/siws/')) limit = 12;
-    else if (path.startsWith('/v1/receipts/')) limit = 30;
+    else if (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) limit = 30;
     else if (path.startsWith('/v1/skr/') || path.startsWith('/v1/genesis/')) limit = 20;
-    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : path.startsWith('/v1/receipts/') ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
+    if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
       throw new HttpError(429, 'RATE_LIMITED', 'too many requests from this client; retry shortly');
     }
   });

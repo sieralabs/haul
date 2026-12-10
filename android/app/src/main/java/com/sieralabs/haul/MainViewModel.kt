@@ -52,7 +52,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var scopeGeneration = 0L
     private val recoveringReceipts = mutableSetOf<String>()
     private val receiptMutexes = mutableMapOf<String, Mutex>()
+    private val scheduledReceiptRecoveries = mutableSetOf<String>()
+    private val recoveryBackoffAttempts = mutableMapOf<String, Int>()
     private var preparationGeneration = 0L
+    private var activeActionCount = 0
 
     private val _uiState = MutableStateFlow(HaulUiState())
     val uiState: StateFlow<HaulUiState> = _uiState.asStateFlow()
@@ -252,9 +255,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val key = scopeKey()
         _uiState.update { it.copy(isInventoryLoading = true, error = null) }
         try {
-            val inventory = repository.refreshInventory(address, state.network, state.watchOnly)
+            val result = repository.refreshInventoryDetailed(address, state.network, state.watchOnly)
             if (isCurrentScope(generation, key)) {
-                _uiState.update { it.copy(inventory = inventory, isInventoryLoading = false, error = null) }
+                val retainAuthenticatedInventory = result.fromCache && !state.watchOnly && state.connectedAddress != null
+                _uiState.update {
+                    it.copy(
+                        inventory = if (retainAuthenticatedInventory && it.inventory != null) it.inventory else result.inventory,
+                        isInventoryLoading = false,
+                        error = if (retainAuthenticatedInventory) "Offline inventory is read-only until refresh succeeds; pinned-state protection was kept from the current session" else null,
+                    )
+                }
             }
         } catch (error: Exception) {
             if (isCurrentScope(generation, key)) {
@@ -466,6 +476,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return SignedTransactionPayload(Base64.encodeToString(signed, Base64.NO_WRAP), signature)
     }
 
+    private fun scheduleReceiptRecovery(request: ReceiptRequest) {
+        val nextAttempt = (recoveryBackoffAttempts[request.signature] ?: 0) + 1
+        if (nextAttempt > 10 || !scheduledReceiptRecoveries.add(request.signature)) return
+        recoveryBackoffAttempts[request.signature] = nextAttempt
+        viewModelScope.launch {
+            delay((30_000L * nextAttempt).coerceAtMost(5 * 60_000L))
+            scheduledReceiptRecoveries.remove(request.signature)
+            val stillPending = repository.pendingReceiptRequests.first().any { it.signature == request.signature }
+            if (stillPending) recoverPendingReceipt(request)
+        }
+    }
+
     private suspend fun recoverPendingReceipt(request: ReceiptRequest) {
         if (!recoveringReceipts.add(request.signature)) return
         try {
@@ -478,6 +500,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val reconciled = receiptPipeline.reconcileReceipt(receipt)
                     if (reconciled.status != "pending" && reconciled.status != "expired") {
                         repository.clearPendingRecovery(request.signature)
+                        recoveryBackoffAttempts.remove(request.signature)
+                    } else {
+                        scheduleReceiptRecovery(request)
                     }
                     val state = _uiState.value
                     if (state.connectedAddress == request.owner && state.network == request.network) {
@@ -504,6 +529,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun performAction(generation: Long? = null, key: String? = null, action: suspend () -> String?) {
         fun appliesToCurrentScope() = generation == null || key == null || isCurrentScope(generation, key)
+        activeActionCount += 1
         _uiState.update { it.copy(isActionLoading = true, message = null, error = null) }
         try {
             val message = action()
@@ -520,7 +546,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } finally {
-            if (appliesToCurrentScope()) _uiState.update { it.copy(isActionLoading = false) }
+            activeActionCount = (activeActionCount - 1).coerceAtLeast(0)
+            if (appliesToCurrentScope() && activeActionCount == 0) _uiState.update { it.copy(isActionLoading = false) }
         }
     }
 

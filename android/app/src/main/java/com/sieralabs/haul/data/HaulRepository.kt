@@ -24,6 +24,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
 
+data class InventoryFetchResult(
+    val inventory: InventoryResponseDto,
+    val fromCache: Boolean,
+)
+
+
 class HaulRepository(
     private val appContext: Context,
     private val api: HaulApiClient,
@@ -100,16 +106,19 @@ class HaulRepository(
     }
 
 
-    suspend fun refreshInventory(address: String, network: String, watch: Boolean): InventoryResponseDto {
+    suspend fun refreshInventoryDetailed(address: String, network: String, watch: Boolean): InventoryFetchResult {
         return try {
             val response = api.inventory(address, network, watch)
             db.inventorySnapshots().upsert(InventorySnapshotEntity(address, network, json.encodeToString(InventoryResponseDto.serializer(), response.publicCacheCopy()), response.fetchedAt))
-            response
+            InventoryFetchResult(response, fromCache = false)
         } catch (error: Exception) {
             val cached = cachedInventory(address, network)
-            if (cached != null) cached else throw error
+            if (cached != null) InventoryFetchResult(cached, fromCache = true) else throw error
         }
     }
+
+    suspend fun refreshInventory(address: String, network: String, watch: Boolean): InventoryResponseDto =
+        refreshInventoryDetailed(address, network, watch).inventory
 
     suspend fun cachedInventory(address: String, network: String): InventoryResponseDto? {
         val row = db.inventorySnapshots().get(address, network) ?: return null
