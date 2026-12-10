@@ -1,0 +1,19 @@
+[Unit]
+Description=Haul backend proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/haul/repo
+EnvironmentFile=/opt/haul/.env
+ExecStart=/usr/bin/node /opt/haul/repo/backend/dist/index.js
+Restart=always
+RestartSec=3
+User=haul
+Group=haul
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

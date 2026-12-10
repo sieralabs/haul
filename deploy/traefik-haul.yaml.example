@@ -1,0 +1,23 @@
+http:
+  routers:
+    haul:
+      rule: "Host(`haul.sieralabs.com`)"
+      entryPoints: [websecure]
+      service: haul
+      tls:
+        certResolver: letsencrypt
+    haul-http:
+      rule: "Host(`haul.sieralabs.com`)"
+      entryPoints: [web]
+      middlewares: [haul-redirect]
+      service: haul
+  middlewares:
+    haul-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+  services:
+    haul:
+      loadBalancer:
+        servers:
+          - url: "http://172.18.0.1:3013"

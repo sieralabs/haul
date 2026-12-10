@@ -1,0 +1,20 @@
+{
+  "name": "haul-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "backend"
+  ],
+  "scripts": {
+    "backend:dev": "npm --workspace backend run dev",
+    "backend:build": "npm --workspace backend run build",
+    "backend:test": "npm --workspace backend test",
+    "backend:start": "npm --workspace backend run start",
+    "android:build": "npm --prefix android run build",
+    "android:test": "npm --prefix android test",
+    "verify": "npm run backend:build && npm run backend:test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

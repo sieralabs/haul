@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Haul</string>
+    <string name="backend_attribution">Data by CoinGecko API</string>
+</resources>
