@@ -106,10 +106,31 @@ function abortableFetch(timeoutMs: number): typeof fetch {
   return async (input, init) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    let finished = false;
+    const finish = () => {
+      if (!finished) {
+        finished = true;
+        clearTimeout(timeout);
+      }
+    };
     try {
-      return await fetch(input, { ...init, signal: controller.signal });
-    } finally {
-      clearTimeout(timeout);
+      const response = await fetch(input, { ...init, signal: controller.signal });
+      for (const method of ['arrayBuffer', 'blob', 'formData', 'json', 'text'] as const) {
+        const original = response[method].bind(response) as (...args: never[]) => Promise<unknown>;
+        Object.defineProperty(response, method, {
+          value: async (...args: never[]) => {
+            try {
+              return await original(...args);
+            } finally {
+              finish();
+            }
+          },
+        });
+      }
+      return response;
+    } catch (error) {
+      finish();
+      throw error;
     }
   };
 }
@@ -367,9 +388,15 @@ export class SolanaService {
     const post = tx.meta?.postBalances?.[index] ?? null;
     const net = pre !== null && post !== null ? post - pre : null;
     const postTokenIndexes = new Set((tx.meta?.postTokenBalances ?? []).map((balance) => balance.accountIndex));
+    const loaded = tx.meta?.loadedAddresses;
+    const accountKeys = [
+      ...tx.transaction.message.staticAccountKeys,
+      ...(loaded?.writable ?? []),
+      ...(loaded?.readonly ?? []),
+    ];
     const closedTokenAccounts = (tx.meta?.preTokenBalances ?? [])
       .filter((balance) => balance.owner === owner && !postTokenIndexes.has(balance.accountIndex))
-      .map((balance) => tx.transaction.message.staticAccountKeys[balance.accountIndex]?.toBase58())
+      .map((balance) => accountKeys[balance.accountIndex]?.toBase58())
       .filter((address): address is string => typeof address === 'string');
     return {
       status: tx.meta?.err ? 'failed' as const : 'confirmed' as const,

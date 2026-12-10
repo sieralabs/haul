@@ -22,6 +22,7 @@ data class HaulUiState(
     val isInventoryLoading: Boolean = false,
     val isActionLoading: Boolean = false,
     val pendingReceiptSignature: String? = null,
+    val receiptReviewSignature: String? = null,
     val message: String? = null,
     val error: String? = null,
 ) {

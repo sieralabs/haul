@@ -55,14 +55,12 @@ fun ReviewScreen(
 ) {
     var deliveredReceiptKey by rememberSaveable(tokenAccount, action) { mutableStateOf<String?>(null) }
     val receipt = state.receipt
-    val receiptMint = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }?.mint
-    val receiptBelongsToReview = receipt != null && when {
-        action == "burn" && tokenAccount == "selection" -> receipt.action == "burn-close"
-        action == "burn" -> receipt.action == "burn-close" && tokenAccount in receipt.accountsClosed
-        action == "sell" -> receipt.action == "sell" && (receiptMint == null || receiptMint in receipt.retainedHoldings)
+    val receiptBelongsToReview = receipt != null && receipt.signature == state.receiptReviewSignature && when (action) {
+        "burn" -> receipt.action == "burn-close"
+        "sell" -> receipt.action == "sell"
         else -> false
     }
-    LaunchedEffect(receipt?.signature, tokenAccount, action, receiptMint) {
+    LaunchedEffect(receipt?.signature, tokenAccount, action, state.receiptReviewSignature) {
         if (receipt != null && receiptBelongsToReview) {
             val key = "$tokenAccount:$action:${receipt.signature}"
             if (deliveredReceiptKey != key) {

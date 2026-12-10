@@ -308,7 +308,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation = scopeGeneration
         val key = scopeKey()
         val preparation = ++preparationGeneration
-        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
+        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null, receiptReviewSignature = null) }
         performAction(generation, key) {
             val plan = repository.prepareBurnClose(owner, state.network, tokenAccounts, allowNonZeroBurn)
             if (!isCurrentScope(generation, key) || preparation != preparationGeneration) return@performAction null
@@ -339,7 +339,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val generation = scopeGeneration
         val key = scopeKey()
         val preparationGenerationAtStart = ++preparationGeneration
-        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
+        _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null, receiptReviewSignature = null) }
         performAction(generation, key) {
             val preparation = repository.prepareSell(owner, state.network, token.mint, token.balanceRaw, token.tokenAccount)
             if (!isCurrentScope(generation, key) || preparationGenerationAtStart != preparationGeneration) return@performAction null
@@ -373,7 +373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
                 receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
-                if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
+                if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -413,7 +413,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
                 receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
-                if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
+                if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -457,9 +457,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun clearReviewPlans() = _uiState.update { it.copy(burnPlan = null, sellPreparation = null) }
+    fun clearReviewPlans() = _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receiptReviewSignature = null) }
 
-    fun clearReceipt() = _uiState.update { it.copy(receipt = null) }
+    fun clearReceipt() = _uiState.update { it.copy(receipt = null, receiptReviewSignature = null) }
 
     fun clearMessage() = _uiState.update { it.copy(message = null, error = null) }
 
