@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ fun ReviewScreen(
     onConnect: () -> Unit,
 ) {
     var deliveredReceiptKey by rememberSaveable(tokenAccount, action) { mutableStateOf<String?>(null) }
+    var burnAcknowledged by rememberSaveable(tokenAccount, action, state.burnPlan?.expiresAt) { mutableStateOf(false) }
     val receipt = state.receipt
     val receiptBelongsToReview = receipt != null && receipt.signature == state.receiptReviewSignature && when (action) {
         "burn" -> receipt.action == "burn-close"
@@ -88,8 +90,17 @@ fun ReviewScreen(
                     }
                     Text("Simulation: ${if (plan.simulation.success) "passed" else plan.simulation.error ?: "failed"}", color = if (plan.simulation.success) Mint400 else Coral400)
                     Text("Blockhash valid through height ${plan.lastValidBlockHeight}. Plan expires ${plan.expiresAt}.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
-                    if (plan.items.any { it.action != "close" }) {
+                    val includesBurn = plan.items.any { it.action != "close" }
+                    if (includesBurn) {
                         Text("Destructive action: nonzero token balances will be permanently burned before their empty accounts are closed. This cannot be undone.", color = Coral400, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = burnAcknowledged,
+                                onCheckedChange = { burnAcknowledged = it },
+                                modifier = Modifier.semantics { contentDescription = "Acknowledge permanent token burn" },
+                            )
+                            Text("I understand the nonzero token balances will be permanently destroyed.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
@@ -108,7 +119,7 @@ fun ReviewScreen(
                     OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
                     Button(
                         onClick = onSignBurn,
-                        enabled = !state.isActionLoading && plan.simulation.success,
+                        enabled = !state.isActionLoading && plan.simulation.success && (plan.items.none { it.action != "close" } || burnAcknowledged),
                         modifier = Modifier.weight(1.4f).semantics { contentDescription = "Sign burn and close cleanup transaction" },
                     ) { Text("Approve and sign") }
                 }
