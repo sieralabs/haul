@@ -5,12 +5,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/root/haul/repo
-EnvironmentFile=/root/haul/.env
-ExecStart=/usr/bin/node /root/haul/repo/backend/dist/index.js
+WorkingDirectory=/opt/haul/repo
+EnvironmentFile=/opt/haul/.env
+ExecStart=/usr/bin/node /opt/haul/repo/backend/dist/index.js
 Restart=always
 RestartSec=3
-User=root
+User=haul
+Group=haul
 NoNewPrivileges=true
 PrivateTmp=true
 
