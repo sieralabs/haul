@@ -256,6 +256,9 @@ data class SiwsVerifyResponse(
 data class PinRequest(val walletAddress: String, val mint: String, val pinned: Boolean)
 
 @Serializable
+data class WebhookSubscriptionRequest(val walletAddress: String, val network: String)
+
+@Serializable
 data class BurnPrepareRequest(
     val owner: String,
     val network: String,

@@ -207,6 +207,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
             repository.setSessionToken(verified.sessionToken, verified.sessionExpiresAt)
+            runCatching { repository.subscribeWebhook(address, network) }
             refreshInventory().join()
             "Wallet connected and verified"
         }

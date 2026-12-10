@@ -97,6 +97,20 @@ export class HaulDatabase {
         payload_json TEXT NOT NULL,
         processed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       );
+
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        wallet_address TEXT NOT NULL,
+        network TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        last_seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        PRIMARY KEY(wallet_address, network)
+      );
+
+      CREATE TABLE IF NOT EXISTS webhook_registry (
+        network TEXT PRIMARY KEY,
+        webhook_id TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      );
     `);
     const columns = this.db.prepare('PRAGMA table_info(submitted_transactions)').all() as Array<Record<string, unknown>>;
     if (!columns.some((column) => column.name === 'authoritative')) {
@@ -341,6 +355,38 @@ export class HaulDatabase {
       createdAt: String(row.created_at),
       confirmedAt: row.confirmed_at === null ? null : String(row.confirmed_at),
     };
+  }
+
+  subscribeWebhookWallet(walletAddress: string, network: Network): void {
+    this.db.prepare(`
+      INSERT INTO webhook_subscriptions(wallet_address, network) VALUES (?, ?)
+      ON CONFLICT(wallet_address, network) DO UPDATE SET last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    `).run(walletAddress, network);
+    this.db.prepare(`
+      DELETE FROM webhook_subscriptions
+      WHERE network = ? AND wallet_address NOT IN (
+        SELECT wallet_address FROM webhook_subscriptions WHERE network = ?
+        ORDER BY last_seen_at DESC LIMIT 1000
+      )
+    `).run(network, network);
+  }
+
+  webhookWallets(network: Network, limit = 1000): string[] {
+    const rows = this.db.prepare('SELECT wallet_address FROM webhook_subscriptions WHERE network = ? ORDER BY last_seen_at DESC LIMIT ?')
+      .all(network, limit) as Array<{ wallet_address: string }>;
+    return rows.map((row) => row.wallet_address);
+  }
+
+  webhookId(network: Network): string | null {
+    const row = this.db.prepare('SELECT webhook_id FROM webhook_registry WHERE network = ?').get(network) as { webhook_id?: string } | undefined;
+    return row?.webhook_id ?? null;
+  }
+
+  saveWebhookId(network: Network, webhookId: string): void {
+    this.db.prepare(`
+      INSERT INTO webhook_registry(network, webhook_id, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      ON CONFLICT(network) DO UPDATE SET webhook_id = excluded.webhook_id, updated_at = excluded.updated_at
+    `).run(network, webhookId);
   }
 
   close(): void {

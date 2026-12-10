@@ -132,6 +132,30 @@ describe('API safety boundaries', () => {
     expect(instance.db.listInboundEvents('wallet')).toHaveLength(1);
   });
 
+
+  it('registers webhook subscriptions only for the authenticated wallet', async () => {
+    instance = buildServer(config);
+    const wallet = '11111111111111111111111111111111';
+    const other = 'So11111111111111111111111111111111111111112';
+    instance.db.createSession(createHash('sha256').update('webhook-test-token').digest('hex'), wallet, 'mainnet', Date.now() + 60_000);
+    const denied = await instance.server.inject({
+      method: 'POST',
+      url: '/v1/webhooks/subscriptions',
+      payload: { walletAddress: other, network: 'mainnet' },
+      headers: { authorization: 'Bearer webhook-test-token' },
+    });
+    expect(denied.statusCode).toBe(403);
+    const accepted = await instance.server.inject({
+      method: 'POST',
+      url: '/v1/webhooks/subscriptions',
+      payload: { walletAddress: wallet, network: 'mainnet' },
+      headers: { authorization: 'Bearer webhook-test-token' },
+    });
+    expect(accepted.statusCode).toBe(202);
+    expect(accepted.json().registration).toBe('disabled');
+    expect(instance.db.webhookWallets('mainnet')).toContain(wallet);
+  });
+
   it('rejects webhook ingestion when webhook auth is not configured', async () => {
     instance = buildServer(config);
     const response = await instance.server.inject({ method: 'POST', url: '/v1/webhooks/helius', payload: [] });

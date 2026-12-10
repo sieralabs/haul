@@ -18,6 +18,7 @@ import { InventoryService } from './services/inventory.js';
 import { SiwsService } from './services/siws.js';
 import { SkrService } from './services/skr.js';
 import { SolanaService } from './services/solana.js';
+import { HeliusWebhookRegistry } from './services/webhookRegistry.js';
 
 export interface BackendServices {
   config: AppConfig;
@@ -40,6 +41,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   const genesis = new GenesisService(config);
   const siws = new SiwsService(config, db);
   const skr = new SkrService(config, coingecko);
+  const webhookRegistry = new HeliusWebhookRegistry(config, db);
   const { requireWalletSession, optionalMatchingSession } = createSessionGuards(db);
 
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -77,7 +79,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     else if (path.startsWith('/v1/siws/')) limit = 12;
     else if (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) limit = 30;
     else if (path === '/v1/pins') limit = 20;
-    else if (path.startsWith('/v1/skr/') || path.startsWith('/v1/genesis/')) limit = 20;
+    else if (path.startsWith('/v1/skr/') || path.startsWith('/v1/genesis/') || path === '/v1/webhooks/subscriptions') limit = 20;
     if (limit !== null && !consumeRateLimit(`${ip}:${path.startsWith('/v1/actions/') ? 'actions' : path === '/v1/prices' ? 'prices' : path.startsWith('/v1/inventory/') ? 'inventory' : path.startsWith('/v1/siws/') ? 'siws' : path === '/v1/pins' ? 'pins' : (path === '/v1/receipts' || path.startsWith('/v1/receipts/')) ? 'receipts' : 'chain-reads'}`, limit, 60_000)) {
       throw new HttpError(429, 'RATE_LIMITED', 'too many requests from this client; retry shortly');
     }
@@ -138,7 +140,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   registerActionRoutes(app, { actions, solana, db, requireWalletSession });
   registerReceiptRoutes(app, { actions, requireWalletSession, optionalMatchingSession });
   registerSiwsRoutes(app, siws);
-  registerWebhookRoutes(app, config, db);
+  registerWebhookRoutes(app, config, db, webhookRegistry, requireWalletSession);
 
   return { config, db, server: app };
 }
