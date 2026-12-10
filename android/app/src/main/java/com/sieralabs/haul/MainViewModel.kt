@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.funkatronics.encoders.Base58
 import com.sieralabs.haul.data.HaulRepository
+import com.sieralabs.haul.data.ReceiptPipeline
 import com.sieralabs.haul.data.api.ApiException
 import com.sieralabs.haul.data.api.BurnClosePlanDto
 import com.sieralabs.haul.data.api.GenesisLaneDto
@@ -39,31 +40,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class HaulUiState(
-    val connectedAddress: String? = null,
-    val watchAddress: String? = null,
-    val network: String = "mainnet",
-    val inventory: InventoryResponseDto? = null,
-    val genesis: GenesisLaneDto? = null,
-    val skr: SkrPanelDto? = null,
-    val burnPlan: BurnClosePlanDto? = null,
-    val sellPreparation: SellPreparationDto? = null,
-    val receipt: ReceiptDto? = null,
-    val isSessionVerified: Boolean = false,
-    val isWalletLoading: Boolean = false,
-    val isInventoryLoading: Boolean = false,
-    val isActionLoading: Boolean = false,
-    val pendingReceiptSignature: String? = null,
-    val message: String? = null,
-    val error: String? = null,
-) {
-    val activeAddress: String? get() = connectedAddress ?: watchAddress
-    val watchOnly: Boolean get() = connectedAddress == null && watchAddress != null
-}
-
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val dialogs = SeekerConnectDialogState()
     private val repository = HaulRepository(application, HaulApiClient(BuildConfig.BACKEND_BASE_URL))
+    private val receiptPipeline = ReceiptPipeline(repository)
     private val authCache = SharedPreferencesAuthorizationCache(application)
     private var seekerConnect = newSeekerConnect("mainnet")
     private var authorizationJob: Job? = null
@@ -374,10 +354,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 grossReclaimLamports = plan.grossReclaimLamports,
             )
             repository.savePendingRecovery(request, signed.transactionBase64)
-            submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
+            receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
             if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
-            val receipt = recordReceiptWithRetry(request)
-            val reconciled = reconcileReceipt(receipt)
+            val receipt = receiptPipeline.recordReceiptWithRetry(request)
+            val reconciled = receiptPipeline.reconcileReceipt(receipt)
             if (reconciled.status != "pending" && reconciled.status != "expired") {
                 repository.clearPendingRecovery(signature)
             }
@@ -412,10 +392,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 retainedHoldings = listOf(preparation.quote.inputMint),
             )
             repository.savePendingRecovery(request, signed.transactionBase64)
-            submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
+            receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
             if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
-            val receipt = recordReceiptWithRetry(request)
-            val reconciled = reconcileReceipt(receipt)
+            val receipt = receiptPipeline.recordReceiptWithRetry(request)
+            val reconciled = receiptPipeline.reconcileReceipt(receipt)
             if (reconciled.status != "pending" && reconciled.status != "expired") {
                 repository.clearPendingRecovery(signature)
             }
@@ -475,32 +455,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return SignedTransactionPayload(Base64.encodeToString(signed, Base64.NO_WRAP), signature)
     }
 
-    private suspend fun submitSignedTransaction(owner: String, network: String, signedTransactionBase64: String, expectedSignature: String) {
-        val submitted = repository.submitTransaction(owner, network, signedTransactionBase64)
-        if (submitted != expectedSignature) throw IOException("submitted signature did not match the wallet-signed transaction")
-    }
-
-    private suspend fun recordReceiptWithRetry(request: ReceiptRequest): ReceiptDto {
-        var lastError: Exception? = null
-        repeat(3) { attempt ->
-            try {
-                return repository.recordReceipt(request)
-            } catch (error: Exception) {
-                lastError = error
-                if (attempt < 2) delay(1_000L * (attempt + 1))
-            }
-        }
-        throw IOException("Transaction was submitted as ${request.signature}, but receipt recording failed. Haul kept the signature locally and will retry reconciliation.", lastError)
-    }
-
     private suspend fun recoverPendingReceipt(request: ReceiptRequest) {
         if (!recoveringReceipts.add(request.signature)) return
         try {
             repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
                 runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
             }
-            val receipt = runCatching { recordReceiptWithRetry(request) }.getOrNull() ?: return
-            val reconciled = reconcileReceipt(receipt)
+            val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull() ?: return
+            val reconciled = receiptPipeline.reconcileReceipt(receipt)
             if (reconciled.status != "pending" && reconciled.status != "expired") {
                 repository.clearPendingRecovery(request.signature)
             }
@@ -511,18 +473,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } finally {
             recoveringReceipts.remove(request.signature)
         }
-    }
-
-    private suspend fun reconcileReceipt(initial: ReceiptDto): ReceiptDto {
-        var receipt = initial
-        repeat(8) {
-            if (receipt.status != "pending") return receipt
-            delay(2_000)
-            receipt = runCatching {
-                repository.refreshReceipt(receipt.signature, receipt.walletAddress, receipt.network)
-            }.getOrDefault(receipt)
-        }
-        return receipt
     }
 
     private suspend fun performWallet(action: suspend () -> String?) {

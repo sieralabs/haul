@@ -3,7 +3,6 @@ package com.sieralabs.haul.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.sieralabs.haul.data.api.BurnClosePlanDto
 import com.sieralabs.haul.data.api.BurnPrepareRequest
 import com.sieralabs.haul.data.api.GenesisLaneDto
@@ -24,7 +23,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-private val Context.haulDataStore by preferencesDataStore("haul-settings")
 
 class HaulRepository(
     private val appContext: Context,
@@ -36,22 +34,14 @@ class HaulRepository(
     private val networkKey = stringPreferencesKey("network")
     private val lastActiveAddressKey = stringPreferencesKey("last_active_address")
     private val sessionTokenKey = stringPreferencesKey("session_token")
-    private val pendingReceiptKey = stringPreferencesKey("pending_receipt_requests")
-    private val legacyPendingReceiptKey = stringPreferencesKey("pending_receipt_request")
     private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
-    private val pendingSignedTransactionsKey = stringPreferencesKey("pending_signed_transactions")
+    private val pendingRecoveryStore = PendingRecoveryStore(appContext, json)
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
     val lastActiveAddress: Flow<String?> = appContext.haulDataStore.data.map { it[lastActiveAddressKey] }
     val sessionToken: Flow<String?> = appContext.haulDataStore.data.map { it[sessionTokenKey] }
-    val pendingReceiptRequests: Flow<List<ReceiptRequest>> = appContext.haulDataStore.data.map { prefs ->
-        val current = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }
-        val legacy = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }
-        (current + legacy).mapNotNull { encoded ->
-            runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-        }.distinctBy { it.signature }
-    }
+    val pendingReceiptRequests: Flow<List<ReceiptRequest>> = pendingRecoveryStore.pendingReceiptRequests
 
     suspend fun setWatchAddress(address: String?) {
         appContext.haulDataStore.edit { prefs ->
@@ -91,89 +81,12 @@ class HaulRepository(
         api.sessionToken = token
     }
 
-    suspend fun savePendingReceipt(request: ReceiptRequest) {
-        appContext.haulDataStore.edit { prefs ->
-            val currentEntries = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }
-            val legacyEntries = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }
-            val existing = (currentEntries + legacyEntries).distinctBy { it.signature }.filterNot { it.signature == request.signature }
-            prefs.remove(legacyPendingReceiptKey)
-            prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-        }
-    }
+    suspend fun savePendingRecovery(request: ReceiptRequest, transactionBase64: String) =
+        pendingRecoveryStore.savePendingRecovery(request, transactionBase64)
 
-    suspend fun clearPendingReceipt(signature: String) {
-        appContext.haulDataStore.edit { prefs ->
-            val remaining = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == signature }
-            if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
-            else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-            val legacyRemaining = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == signature }
-            if (legacyRemaining.isEmpty()) prefs.remove(legacyPendingReceiptKey)
-            else prefs[legacyPendingReceiptKey] = legacyRemaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-        }
-    }
+    suspend fun clearPendingRecovery(signature: String) = pendingRecoveryStore.clearPendingRecovery(signature)
 
-    suspend fun savePendingSignedTransaction(signature: String, transactionBase64: String) {
-        appContext.haulDataStore.edit { prefs ->
-            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() }
-                .mapNotNull { it.split(':', limit = 2).takeIf { parts -> parts.size == 2 }?.let { parts -> parts[0] to parts[1] } }
-                .filterNot { it.first == signature }
-            prefs[pendingSignedTransactionsKey] = (entries + (signature to transactionBase64)).joinToString("\n") { "${it.first}:${it.second}" }
-        }
-    }
-
-    suspend fun savePendingRecovery(request: ReceiptRequest, transactionBase64: String) {
-        appContext.haulDataStore.edit { prefs ->
-            val currentEntries = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }
-            val legacyEntries = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }
-            val existing = (currentEntries + legacyEntries).distinctBy { it.signature }.filterNot { it.signature == request.signature }
-            prefs.remove(legacyPendingReceiptKey)
-            prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() }
-                .mapNotNull { it.split(':', limit = 2).takeIf { parts -> parts.size == 2 }?.let { parts -> parts[0] to parts[1] } }
-                .filterNot { it.first == request.signature }
-            prefs[pendingSignedTransactionsKey] = (entries + (request.signature to transactionBase64)).joinToString("\n") { "${it.first}:${it.second}" }
-        }
-    }
-
-    suspend fun clearPendingRecovery(signature: String) {
-        appContext.haulDataStore.edit { prefs ->
-            val remaining = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == signature }
-            if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
-            else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-            val legacyRemaining = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
-                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == signature }
-            if (legacyRemaining.isEmpty()) prefs.remove(legacyPendingReceiptKey)
-            else prefs[legacyPendingReceiptKey] = legacyRemaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
-            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$signature:") }
-            if (entries.isEmpty()) prefs.remove(pendingSignedTransactionsKey) else prefs[pendingSignedTransactionsKey] = entries.joinToString("\n")
-        }
-    }
-
-    suspend fun pendingSignedTransaction(signature: String): String? {
-        return appContext.haulDataStore.data.first()[pendingSignedTransactionsKey].orEmpty().split('\n').firstOrNull { it.startsWith("$signature:") }?.substringAfter(':')
-    }
-
-    suspend fun clearPendingSignedTransaction(signature: String) {
-        appContext.haulDataStore.edit { prefs ->
-            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$signature:") }
-            if (entries.isEmpty()) prefs.remove(pendingSignedTransactionsKey) else prefs[pendingSignedTransactionsKey] = entries.joinToString("\n")
-        }
-    }
+    suspend fun pendingSignedTransaction(signature: String): String? = pendingRecoveryStore.pendingSignedTransaction(signature)
 
     suspend fun notificationCursor(walletAddress: String, network: String): Set<String>? {
         val key = stringPreferencesKey("notification_cursor_${network}_$walletAddress")

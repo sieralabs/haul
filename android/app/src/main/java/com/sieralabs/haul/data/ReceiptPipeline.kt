@@ -1,0 +1,38 @@
+package com.sieralabs.haul.data
+
+import com.sieralabs.haul.data.api.ReceiptDto
+import com.sieralabs.haul.data.api.ReceiptRequest
+import java.io.IOException
+import kotlinx.coroutines.delay
+
+class ReceiptPipeline(private val repository: HaulRepository) {
+    suspend fun submitSignedTransaction(owner: String, network: String, signedTransactionBase64: String, expectedSignature: String) {
+        val submitted = repository.submitTransaction(owner, network, signedTransactionBase64)
+        if (submitted != expectedSignature) throw IOException("submitted signature did not match the wallet-signed transaction")
+    }
+
+    suspend fun recordReceiptWithRetry(request: ReceiptRequest): ReceiptDto {
+        var lastError: Exception? = null
+        repeat(3) { attempt ->
+            try {
+                return repository.recordReceipt(request)
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt < 2) delay(1_000L * (attempt + 1))
+            }
+        }
+        throw IOException("Transaction was submitted as ${request.signature}, but receipt recording failed. Haul kept the signature locally and will retry reconciliation.", lastError)
+    }
+
+    suspend fun reconcileReceipt(initial: ReceiptDto): ReceiptDto {
+        var receipt = initial
+        repeat(8) {
+            if (receipt.status != "pending") return receipt
+            delay(2_000)
+            receipt = runCatching {
+                repository.refreshReceipt(receipt.signature, receipt.walletAddress, receipt.network)
+            }.getOrDefault(receipt)
+        }
+        return receipt
+    }
+}
