@@ -302,10 +302,16 @@ export class SolanaService {
     const pre = tx.meta?.preBalances?.[index] ?? null;
     const post = tx.meta?.postBalances?.[index] ?? null;
     const net = pre !== null && post !== null ? post - pre : null;
+    const postTokenIndexes = new Set((tx.meta?.postTokenBalances ?? []).map((balance) => balance.accountIndex));
+    const closedTokenAccounts = (tx.meta?.preTokenBalances ?? [])
+      .filter((balance) => balance.owner === owner && !postTokenIndexes.has(balance.accountIndex))
+      .map((balance) => tx.transaction.message.staticAccountKeys[balance.accountIndex]?.toBase58())
+      .filter((address): address is string => typeof address === 'string');
     return {
       status: tx.meta?.err ? 'failed' as const : 'confirmed' as const,
       feeLamports: tx.meta?.fee ?? null,
       confirmedNetLamports: net,
+      closedTokenAccounts,
     };
   }
 }

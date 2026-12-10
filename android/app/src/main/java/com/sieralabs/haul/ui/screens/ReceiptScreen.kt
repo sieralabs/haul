@@ -53,8 +53,8 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                 PremiumCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         MetricTile("Fee", receipt.feeLamports?.let { "${formatSol(it)} SOL" } ?: "—")
-                        MetricTile("Closed", "${receipt.accountsClosed.size}", accent = Gold400)
-                        MetricTile("Retained", "${receipt.retainedHoldings.size}")
+                        MetricTile(if (receipt.status == "confirmed") "Closed (verified)" else "Closed (reported)", "${receipt.accountsClosed.size}", accent = Gold400)
+                        MetricTile("Retained (reported)", "${receipt.retainedHoldings.size}")
                     }
                     Text("Transaction", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
                     Text(receipt.explorerUrl, color = Mint400, style = MaterialTheme.typography.bodySmall)

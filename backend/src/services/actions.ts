@@ -177,7 +177,9 @@ export class ActionService {
       feeLamports: chain.feeLamports ?? null,
       grossReclaimLamports: latest.grossReclaimLamports,
       confirmedNetLamports: chain.confirmedNetLamports ?? null,
-      accountsClosed: chain.status === 'failed' ? [] : latest.accountsClosed,
+      accountsClosed: chain.status === 'confirmed'
+        ? latest.action === 'burn-close' ? chain.closedTokenAccounts ?? [] : []
+        : chain.status === 'failed' ? [] : latest.accountsClosed,
       retainedHoldings: latest.retainedHoldings,
       status: expiredWithoutLanding ? 'expired' : chain.status,
       confirmedAt: terminal ? new Date().toISOString() : null,

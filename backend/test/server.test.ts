@@ -90,7 +90,7 @@ describe('API safety boundaries', () => {
       feeLamports: null,
       grossReclaimLamports: 1000,
       confirmedNetLamports: null,
-      accountsClosed: [],
+      accountsClosed: ['client-reported-account'],
       retainedHoldings: ['mint'],
       status: 'pending',
       confirmedAt: null,
@@ -98,7 +98,9 @@ describe('API safety boundaries', () => {
     const response = await instance.server.inject({ method: 'GET', url: `/v1/receipts/${signature}` });
     expect(response.statusCode).toBe(200);
     expect(response.json().status).toBe('pending');
+    expect(response.json().accountsClosed).toEqual([]);
     expect(response.json().retainedHoldings).toEqual([]);
+    expect(response.json().grossReclaimLamports).toBeNull();
     expect(instance.db.getReceipt(signature)?.status).toBe('pending');
   });
 

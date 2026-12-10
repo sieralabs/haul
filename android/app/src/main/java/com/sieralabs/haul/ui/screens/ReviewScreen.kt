@@ -15,7 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,10 +53,23 @@ fun ReviewScreen(
     onReceipt: (String) -> Unit,
     onConnect: () -> Unit,
 ) {
-    var initialReceiptSignature by remember { mutableStateOf(state.receipt?.signature) }
-    LaunchedEffect(state.receipt?.signature) {
-        state.receipt?.signature?.takeIf { it != initialReceiptSignature }?.let(onReceipt)
-        initialReceiptSignature = state.receipt?.signature
+    var deliveredReceiptKey by rememberSaveable(tokenAccount, action) { mutableStateOf<String?>(null) }
+    val receipt = state.receipt
+    val receiptMint = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }?.mint
+    val receiptBelongsToReview = receipt != null && when {
+        action == "burn" && tokenAccount == "selection" -> receipt.action == "burn-close"
+        action == "burn" -> receipt.action == "burn-close" && tokenAccount in receipt.accountsClosed
+        action == "sell" -> receipt.action == "sell" && (receiptMint == null || receiptMint in receipt.retainedHoldings)
+        else -> false
+    }
+    LaunchedEffect(receipt?.signature, tokenAccount, action, receiptMint) {
+        if (receipt != null && receiptBelongsToReview) {
+            val key = "$tokenAccount:$action:${receipt.signature}"
+            if (deliveredReceiptKey != key) {
+                deliveredReceiptKey = key
+                onReceipt(receipt.signature)
+            }
+        }
     }
     val keepToken = if (action == "keep") state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount } else null
     LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

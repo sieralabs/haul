@@ -80,7 +80,7 @@ describe('Helius inbound extraction', () => {
 });
 
 describe('receipt reconciliation terminal states', () => {
-  function serviceWithChain(results: Array<{ status: 'pending' | 'confirmed' | 'failed'; feeLamports?: number; confirmedNetLamports?: number }>) {
+  function serviceWithChain(results: Array<{ status: 'pending' | 'confirmed' | 'failed'; feeLamports?: number; confirmedNetLamports?: number; closedTokenAccounts?: string[] }>) {
     const db = new HaulDatabase(':memory:');
     let index = 0;
     const solana = {
@@ -121,6 +121,31 @@ describe('receipt reconciliation terminal states', () => {
     const confirmed = await service.refreshReceipt(signature);
     expect(confirmed.status).toBe('confirmed');
     expect(confirmed.feeLamports).toBe(5000);
+    db.close();
+  });
+
+  it('replaces client-reported closed accounts with chain-derived accounts on confirmation', async () => {
+    const verifiedAccount = Keypair.generate().publicKey.toBase58();
+    const { db, service } = serviceWithChain([
+      { status: 'confirmed', feeLamports: 5000, confirmedNetLamports: 740000, closedTokenAccounts: [verifiedAccount] },
+    ]);
+    const signature = Keypair.generate().publicKey.toBase58();
+    db.upsertReceipt({
+      signature,
+      walletAddress: Keypair.generate().publicKey.toBase58(),
+      network: 'devnet',
+      action: 'burn-close',
+      feeLamports: null,
+      grossReclaimLamports: 1000,
+      confirmedNetLamports: null,
+      accountsClosed: ['client-reported-account'],
+      retainedHoldings: [],
+      status: 'pending',
+      confirmedAt: null,
+    });
+    const confirmed = await service.refreshReceipt(signature);
+    expect(confirmed.status).toBe('confirmed');
+    expect(confirmed.accountsClosed).toEqual([verifiedAccount]);
     db.close();
   });
 
