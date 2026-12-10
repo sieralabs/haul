@@ -125,6 +125,37 @@ class HaulRepository(
         }
     }
 
+    suspend fun savePendingRecovery(request: ReceiptRequest, transactionBase64: String) {
+        appContext.haulDataStore.edit { prefs ->
+            val existing = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == request.signature }
+            prefs.remove(legacyPendingReceiptKey)
+            prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() }
+                .mapNotNull { it.split(':', limit = 2).takeIf { parts -> parts.size == 2 }?.let { parts -> parts[0] to parts[1] } }
+                .filterNot { it.first == request.signature }
+            prefs[pendingSignedTransactionsKey] = (entries + (request.signature to transactionBase64)).joinToString("\n") { "${it.first}:${it.second}" }
+        }
+    }
+
+    suspend fun clearPendingRecovery(signature: String) {
+        appContext.haulDataStore.edit { prefs ->
+            val remaining = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == signature }
+            if (remaining.isEmpty()) prefs.remove(pendingReceiptKey)
+            else prefs[pendingReceiptKey] = remaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+            val legacyRemaining = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }.filterNot { it.signature == signature }
+            if (legacyRemaining.isEmpty()) prefs.remove(legacyPendingReceiptKey)
+            else prefs[legacyPendingReceiptKey] = legacyRemaining.joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
+            val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() && !it.startsWith("$signature:") }
+            if (entries.isEmpty()) prefs.remove(pendingSignedTransactionsKey) else prefs[pendingSignedTransactionsKey] = entries.joinToString("\n")
+        }
+    }
+
     suspend fun pendingSignedTransaction(signature: String): String? {
         return appContext.haulDataStore.data.first()[pendingSignedTransactionsKey].orEmpty().split('\n').firstOrNull { it.startsWith("$signature:") }?.substringAfter(':')
     }
@@ -166,8 +197,13 @@ class HaulRepository(
 
     private fun InventoryResponseDto.publicCacheCopy(): InventoryResponseDto {
         val publicAccounts = accounts.map { account ->
-            if (account.exclusionReason == "pinned by user") account.copy(pinned = false, excluded = false, exclusionReason = null)
-            else account.copy(pinned = false)
+            if (account.exclusionReason == "pinned by user") {
+                when {
+                    account.nftLike -> account.copy(pinned = false, excluded = true, exclusionReason = "NFT-like holding is excluded")
+                    account.state == "frozen" -> account.copy(pinned = false, excluded = true, exclusionReason = "frozen account")
+                    else -> account.copy(pinned = false, excluded = false, exclusionReason = null)
+                }
+            } else account.copy(pinned = false)
         }
         val publicReclaimable = publicAccounts.filter { !it.excluded && it.state != "frozen" }.sumOf { it.lamports }
         return copy(

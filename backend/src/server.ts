@@ -234,9 +234,53 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     }).parse(request.body);
     requireWalletSession(request, body.owner, body.network);
     const expectedSignature = solana.validateOwnerSignedTransaction(body.transactionBase64, body.owner);
-    db.recordSubmittedTransaction(expectedSignature, body.owner, body.network);
-    const signature = await solana.submitTransaction(body.transactionBase64, body.network);
-    if (signature !== expectedSignature) throw new HttpError(409, 'SUBMIT_SIGNATURE_MISMATCH', 'submitted transaction signature did not match the signed payload');
+    const existing = db.submittedTransaction(expectedSignature);
+    if (existing && existing.walletAddress !== body.owner) {
+      throw new HttpError(409, 'SUBMIT_IDENTITY_CONFLICT', 'transaction signature is already bound to a different wallet');
+    }
+    if (existing && existing.network !== body.network) {
+      if (existing.authoritative) {
+        throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
+      }
+      let originalNetworkHasTransaction = false;
+      try {
+        originalNetworkHasTransaction = await solana.transactionExists(expectedSignature, existing.network);
+      } catch {
+        throw new HttpError(409, 'SUBMIT_NETWORK_UNCERTAIN', 'the earlier network submission could not be checked; retry before changing networks');
+      }
+      if (originalNetworkHasTransaction) {
+        db.markSubmittedTransactionAuthoritative(expectedSignature, existing.walletAddress, existing.network);
+        throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already present on another network');
+      }
+      if (!db.rebindProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network)) {
+        throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
+      }
+    }
+    if (!existing) db.recordSubmittedTransaction(expectedSignature, body.owner, body.network, false);
+    let signature: string;
+    try {
+      signature = await solana.submitTransaction(body.transactionBase64, body.network);
+    } catch (error) {
+      let transactionVisible: boolean | null = null;
+      try {
+        transactionVisible = await solana.transactionExists(expectedSignature, body.network);
+      } catch {
+        transactionVisible = null;
+      }
+      if (transactionVisible) {
+        db.markSubmittedTransactionAuthoritative(expectedSignature, body.owner, body.network);
+        return { signature: expectedSignature, network: body.network };
+      }
+      if (transactionVisible === false) {
+        db.clearProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network);
+      }
+      throw error;
+    }
+    if (signature !== expectedSignature) {
+      db.clearProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network);
+      throw new HttpError(409, 'SUBMIT_SIGNATURE_MISMATCH', 'submitted transaction signature did not match the signed payload');
+    }
+    db.markSubmittedTransactionAuthoritative(expectedSignature, body.owner, body.network);
     return { signature, network: body.network };
   });
 

@@ -3,6 +3,7 @@ import { PublicKey, Keypair } from '@solana/web3.js';
 import { decodeTokenAccountData } from '../src/services/solana.js';
 import { HaulDatabase } from '../src/db/database.js';
 import { extractInboundEvents } from '../src/clients/helius.js';
+import { ActionService } from '../src/services/actions.js';
 
 function tokenAccountBuffer(owner: PublicKey, mint: PublicKey, amount: bigint, closeAuthority?: PublicKey): Buffer {
   const data = Buffer.alloc(165);
@@ -75,5 +76,75 @@ describe('Helius inbound extraction', () => {
     expect(events).toHaveLength(1);
     expect(events[0].walletAddress).toBe(wallet);
     expect(events[0].amountRaw).toBe('10');
+  });
+});
+
+describe('receipt reconciliation terminal states', () => {
+  function serviceWithChain(results: Array<{ status: 'pending' | 'confirmed' | 'failed'; feeLamports?: number; confirmedNetLamports?: number }>) {
+    const db = new HaulDatabase(':memory:');
+    let index = 0;
+    const solana = {
+      reconcileReceipt: async () => results[Math.min(index++, results.length - 1)],
+    };
+    const service = new ActionService(
+      {} as never,
+      db,
+      solana as never,
+      {} as never,
+      {} as never,
+    );
+    return { db, service };
+  }
+
+  it('marks missing old receipts expired but rechecks them into a terminal chain state', async () => {
+    const { db, service } = serviceWithChain([
+      { status: 'pending' },
+      { status: 'confirmed', feeLamports: 5000, confirmedNetLamports: 740000 },
+    ]);
+    const signature = Keypair.generate().publicKey.toBase58();
+    db.upsertReceipt({
+      signature,
+      walletAddress: Keypair.generate().publicKey.toBase58(),
+      network: 'devnet',
+      action: 'burn-close',
+      feeLamports: null,
+      grossReclaimLamports: 1000,
+      confirmedNetLamports: null,
+      accountsClosed: [],
+      retainedHoldings: [],
+      status: 'pending',
+      confirmedAt: null,
+    });
+    db.db.prepare("UPDATE receipts SET created_at = ? WHERE signature = ?").run(new Date(Date.now() - 11 * 60_000).toISOString(), signature);
+    const expired = await service.refreshReceipt(signature);
+    expect(expired.status).toBe('expired');
+    const confirmed = await service.refreshReceipt(signature);
+    expect(confirmed.status).toBe('confirmed');
+    expect(confirmed.feeLamports).toBe(5000);
+    db.close();
+  });
+
+  it('keeps chain-proven failed receipts terminal', async () => {
+    const { db, service } = serviceWithChain([
+      { status: 'failed', feeLamports: 5000, confirmedNetLamports: -5000 },
+      { status: 'confirmed', feeLamports: 5000, confirmedNetLamports: 740000 },
+    ]);
+    const signature = Keypair.generate().publicKey.toBase58();
+    db.upsertReceipt({
+      signature,
+      walletAddress: Keypair.generate().publicKey.toBase58(),
+      network: 'devnet',
+      action: 'burn-close',
+      feeLamports: null,
+      grossReclaimLamports: 1000,
+      confirmedNetLamports: null,
+      accountsClosed: [],
+      retainedHoldings: [],
+      status: 'pending',
+      confirmedAt: null,
+    });
+    expect((await service.refreshReceipt(signature)).status).toBe('failed');
+    expect((await service.refreshReceipt(signature)).status).toBe('failed');
+    db.close();
   });
 });

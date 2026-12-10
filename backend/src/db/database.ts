@@ -88,6 +88,7 @@ export class HaulDatabase {
         signature TEXT PRIMARY KEY,
         wallet_address TEXT NOT NULL,
         network TEXT NOT NULL,
+        authoritative INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       );
 
@@ -97,6 +98,10 @@ export class HaulDatabase {
         processed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       );
     `);
+    const columns = this.db.prepare('PRAGMA table_info(submitted_transactions)').all() as Array<Record<string, unknown>>;
+    if (!columns.some((column) => column.name === 'authoritative')) {
+      this.db.exec('ALTER TABLE submitted_transactions ADD COLUMN authoritative INTEGER NOT NULL DEFAULT 1');
+    }
   }
 
   upsertInboundEvent(event: Omit<InboundEvent, 'createdAt'>): void {
@@ -175,14 +180,30 @@ export class HaulDatabase {
     else this.db.prepare('DELETE FROM pins WHERE wallet_address = ? AND mint = ?').run(walletAddress, mint);
   }
 
-  recordSubmittedTransaction(signature: string, walletAddress: string, network: Network): void {
-    this.db.prepare('INSERT OR IGNORE INTO submitted_transactions(signature, wallet_address, network) VALUES (?, ?, ?)')
+  recordSubmittedTransaction(signature: string, walletAddress: string, network: Network, authoritative = false): void {
+    this.db.prepare('INSERT OR IGNORE INTO submitted_transactions(signature, wallet_address, network, authoritative) VALUES (?, ?, ?, ?)')
+      .run(signature, walletAddress, network, authoritative ? 1 : 0);
+  }
+
+  rebindProvisionalSubmittedTransaction(signature: string, walletAddress: string, network: Network): boolean {
+    const result = this.db.prepare('UPDATE submitted_transactions SET network = ?, authoritative = 0 WHERE signature = ? AND wallet_address = ? AND authoritative = 0')
+      .run(network, signature, walletAddress);
+    return result.changes === 1;
+  }
+
+  markSubmittedTransactionAuthoritative(signature: string, walletAddress: string, network: Network): void {
+    this.db.prepare('UPDATE submitted_transactions SET authoritative = 1 WHERE signature = ? AND wallet_address = ? AND network = ?')
       .run(signature, walletAddress, network);
   }
 
-  submittedTransaction(signature: string): { walletAddress: string; network: Network } | null {
-    const row = this.db.prepare('SELECT wallet_address, network FROM submitted_transactions WHERE signature = ?').get(signature) as Record<string, unknown> | undefined;
-    return row ? { walletAddress: String(row.wallet_address), network: String(row.network) as Network } : null;
+  clearProvisionalSubmittedTransaction(signature: string, walletAddress: string, network: Network): void {
+    this.db.prepare('DELETE FROM submitted_transactions WHERE signature = ? AND wallet_address = ? AND network = ? AND authoritative = 0')
+      .run(signature, walletAddress, network);
+  }
+
+  submittedTransaction(signature: string): { walletAddress: string; network: Network; authoritative: boolean } | null {
+    const row = this.db.prepare('SELECT wallet_address, network, authoritative FROM submitted_transactions WHERE signature = ?').get(signature) as Record<string, unknown> | undefined;
+    return row ? { walletAddress: String(row.wallet_address), network: String(row.network) as Network, authoritative: Number(row.authoritative) === 1 } : null;
   }
 
   createSession(tokenHash: string, walletAddress: string, network: Network, expiresAt: number): void {

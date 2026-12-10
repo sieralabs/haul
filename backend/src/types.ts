@@ -114,7 +114,7 @@ export interface ReceiptRecord {
   confirmedNetSol: number | null;
   accountsClosed: string[];
   retainedHoldings: string[];
-  status: 'pending' | 'confirmed' | 'failed';
+  status: 'pending' | 'confirmed' | 'failed' | 'expired';
   explorerUrl: string;
   createdAt: string;
   confirmedAt: string | null;

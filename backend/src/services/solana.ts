@@ -274,6 +274,17 @@ export class SolanaService {
     });
   }
 
+  async transactionExists(signature: string, network: Network): Promise<boolean> {
+    const connection = this.connection(network);
+    const statuses = await connection.getSignatureStatuses([signature], { searchTransactionHistory: true });
+    if (statuses.value[0]) return true;
+    const tx = await connection.getTransaction(signature, {
+      commitment: 'confirmed',
+      maxSupportedTransactionVersion: 0,
+    });
+    return tx !== null;
+  }
+
   async reconcileReceipt(signature: string, owner: string, network: Network) {
     const connection = this.connection(network);
     const tx = await connection.getTransaction(signature, {

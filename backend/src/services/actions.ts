@@ -146,14 +146,17 @@ export class ActionService {
     if (!current) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
     const owner = current.walletAddress;
     const network = current.network;
-    if (current.status !== 'pending') return current;
+    if (current.status === 'confirmed' || current.status === 'failed') return current;
     const chain = await this.solana.reconcileReceipt(signature, owner, network);
+    if (chain.status === 'pending' && current.status === 'expired') return current;
     const createdAtMs = Date.parse(current.createdAt);
     const expiredWithoutLanding = chain.status === 'pending' && Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 10 * 60 * 1000;
     if (chain.status === 'pending' && !expiredWithoutLanding) return current;
     const latest = this.db.getReceipt(signature);
     if (!latest) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
-    if (latest.status !== 'pending') return latest;
+    if (latest.status === 'confirmed' || latest.status === 'failed') return latest;
+    if (chain.status === 'pending' && latest.status === 'expired') return latest;
+    const terminal = chain.status !== 'pending';
     this.db.upsertReceipt({
       signature,
       walletAddress: owner,
@@ -164,8 +167,8 @@ export class ActionService {
       confirmedNetLamports: chain.confirmedNetLamports ?? null,
       accountsClosed: latest.accountsClosed,
       retainedHoldings: latest.retainedHoldings,
-      status: expiredWithoutLanding ? 'failed' : chain.status,
-      confirmedAt: new Date().toISOString(),
+      status: expiredWithoutLanding ? 'expired' : chain.status,
+      confirmedAt: terminal ? new Date().toISOString() : null,
     });
     const updated = this.db.getReceipt(signature);
     if (!updated) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');

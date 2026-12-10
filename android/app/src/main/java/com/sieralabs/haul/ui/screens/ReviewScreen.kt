@@ -39,8 +39,11 @@ import com.sieralabs.haul.ui.theme.TextSecondary
 @Composable
 fun ReviewScreen(
     state: HaulUiState,
+    tokenAccount: String,
+    action: String,
     onSignBurn: () -> Unit,
     onSignSell: () -> Unit,
+    onKeep: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     onReceipt: (String) -> Unit,
     onConnect: () -> Unit,
@@ -48,6 +51,7 @@ fun ReviewScreen(
     LaunchedEffect(state.receipt?.signature) {
         state.receipt?.signature?.let(onReceipt)
     }
+    val keepToken = if (action == "keep") state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount } else null
     LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("Review before signing", style = MaterialTheme.typography.headlineMedium, color = Mint400, fontWeight = FontWeight.Bold)
@@ -110,7 +114,33 @@ fun ReviewScreen(
                 }
             }
         }
-        if (state.burnPlan == null && state.sellPreparation == null && !state.isActionLoading) {
+        if (state.burnPlan == null && state.sellPreparation == null && keepToken != null && !state.isActionLoading) {
+            item {
+                PremiumCard {
+                    Text("Keep this holding?", style = MaterialTheme.typography.titleLarge)
+                    Text(keepToken.symbol ?: keepToken.name ?: shortAddress(keepToken.mint), color = TextSecondary)
+                    Text("Pinning marks this mint as intentionally kept and excludes it from cleanup suggestions. Confirm only if you meant to keep it.", color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
+                        if (state.connectedAddress == null || !state.isSessionVerified) {
+                            Button(onClick = onConnect, modifier = Modifier.weight(1.4f)) {
+                                Text(if (state.connectedAddress == null) "Connect wallet" else "Verify wallet")
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    onKeep(keepToken.mint, true)
+                                    onBack()
+                                },
+                                enabled = !keepToken.pinned,
+                                modifier = Modifier.weight(1.4f),
+                            ) { Text(if (keepToken.pinned) "Already kept" else "Pin this holding") }
+                        }
+                    }
+                }
+            }
+        }
+        if (state.burnPlan == null && state.sellPreparation == null && keepToken == null && !state.isActionLoading) {
             item { EmptyState("Nothing is ready to sign", "Choose Keep, Sell, or Burn + Reclaim from the inbox. Haul will show exact fees and amounts here first.") }
             if (state.connectedAddress == null || !state.isSessionVerified) {
                 item {

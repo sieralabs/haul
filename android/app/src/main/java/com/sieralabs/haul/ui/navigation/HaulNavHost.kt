@@ -181,7 +181,7 @@ fun HaulNavHost(
                                 when (action) {
                                     "sell" -> onPrepareSell(tokenAccount)
                                     "burn" -> onPrepareBurn(listOf(tokenAccount), token.balanceRaw != "0")
-                                    "keep" -> onKeep(token.mint, true)
+                                    "keep" -> Unit
                                 }
                             }
                         }
@@ -192,8 +192,11 @@ fun HaulNavHost(
                     )
                     ReviewScreen(
                         state = displayState,
+                        tokenAccount = tokenAccount,
+                        action = action,
                         onSignBurn = onSignBurn,
                         onSignSell = onSignSell,
+                        onKeep = onKeep,
                         onBack = { navController.popBackStack() },
                         onReceipt = { navController.navigate(Routes.Receipt) },
                         onConnect = onConnect,
