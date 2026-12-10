@@ -167,6 +167,7 @@ fun HaulNavHost(
                     val originNetwork = entry.arguments?.getString("network")
                     var actionConsumed by remember(tokenAccount, action, originOwner, originNetwork) { mutableStateOf(false) }
                     LaunchedEffect(tokenAccount, action, originOwner, originNetwork, state.connectedAddress, state.network, state.inventory, state.isSessionVerified) {
+                        if (originOwner != null && state.connectedAddress == null) return@LaunchedEffect
                         val scopeMatches = originOwner == null || (originOwner == state.connectedAddress && originNetwork == state.network)
                         if (tokenAccount != "selection" && state.inventory != null && (!scopeMatches || state.inventory?.accounts?.none { it.tokenAccount == tokenAccount } == true)) {
                             if (!actionConsumed) {

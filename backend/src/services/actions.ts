@@ -146,7 +146,9 @@ export class ActionService {
     const owner = current.walletAddress;
     const network = current.network;
     const chain = await this.solana.reconcileReceipt(signature, owner, network);
-    if (chain.status === 'pending') return current;
+    const createdAtMs = Date.parse(current.createdAt);
+    const expiredWithoutLanding = chain.status === 'pending' && Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 10 * 60 * 1000;
+    if (chain.status === 'pending' && !expiredWithoutLanding) return current;
     this.db.upsertReceipt({
       signature,
       walletAddress: owner,
@@ -157,7 +159,7 @@ export class ActionService {
       confirmedNetLamports: chain.confirmedNetLamports ?? null,
       accountsClosed: current.accountsClosed,
       retainedHoldings: current.retainedHoldings,
-      status: chain.status,
+      status: expiredWithoutLanding ? 'failed' : chain.status,
       confirmedAt: new Date().toISOString(),
     });
     const updated = this.db.getReceipt(signature);
