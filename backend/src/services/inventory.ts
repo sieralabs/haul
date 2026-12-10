@@ -55,7 +55,7 @@ export class InventoryService {
   async ingestEnhancedHistory(owner: string): Promise<void> {
     try {
       const transactions = await this.helius.enhancedTransactions(owner, this.config.API_MAX_LIMIT);
-      for (const event of extractInboundEvents(owner, transactions, 'helius-enhanced')) this.db.upsertInboundEvent(event);
+      for (const event of extractInboundEvents(owner, transactions, 'helius-enhanced')) this.db.upsertInboundEvent(event, 'mainnet');
     } catch {
     }
   }
@@ -136,7 +136,7 @@ export class InventoryService {
       pricedTokens: items.filter((item) => item.priceUsd !== null).length,
       totalMarketMarkUsd: items.reduce((sum, item) => sum + (item.marketMarkUsd ?? 0), 0),
       accounts: items.sort((a, b) => (b.marketMarkUsd ?? 0) - (a.marketMarkUsd ?? 0) || b.lamports - a.lamports),
-      inboundEvents: network === 'mainnet' ? this.db.listInboundEvents(owner, this.config.API_MAX_LIMIT) : [],
+      inboundEvents: this.db.listInboundEvents(owner, this.config.API_MAX_LIMIT, network),
       fetchedAt: new Date().toISOString(),
       priceReferenceOnly: network === 'devnet',
     };

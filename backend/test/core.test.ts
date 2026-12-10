@@ -59,6 +59,28 @@ describe('inbound event ledger', () => {
     db.close();
   });
 
+  it('isolates retained inbound history by network', () => {
+    const db = new HaulDatabase(':memory:');
+    const wallet = Keypair.generate().publicKey.toBase58();
+    const base = {
+      walletAddress: wallet,
+      instructionIndex: 0,
+      tokenAccount: 'account',
+      mint: 'mint',
+      amountRaw: '10',
+      decimals: 6,
+      programId: 'program',
+      source: 'test',
+      blockTime: 1,
+      ingestionSource: 'helius-enhanced' as const,
+    };
+    db.upsertInboundEvent({ ...base, signature: 'mainnet-sig' }, 'mainnet');
+    db.upsertInboundEvent({ ...base, signature: 'devnet-sig' }, 'devnet');
+    expect(db.listInboundEvents(wallet, 10, 'mainnet').map((event) => event.signature)).toEqual(['mainnet-sig']);
+    expect(db.listInboundEvents(wallet, 10, 'devnet').map((event) => event.signature)).toEqual(['devnet-sig']);
+    db.close();
+  });
+
   it('bounds retained inbound history per wallet', () => {
     const db = new HaulDatabase(':memory:');
     const wallet = Keypair.generate().publicKey.toBase58();

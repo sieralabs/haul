@@ -46,6 +46,7 @@ export interface TokenAccountInventoryItem {
 
 export interface InboundEvent {
   walletAddress: string;
+  network: Network;
   signature: string;
   instructionIndex: number;
   tokenAccount: string;

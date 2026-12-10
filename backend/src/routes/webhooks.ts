@@ -35,6 +35,7 @@ export function registerWebhookRoutes(app: FastifyInstance, config: AppConfig, d
     if (!config.HELIUS_WEBHOOK_AUTH_HEADER) throw new HttpError(503, 'WEBHOOK_NOT_CONFIGURED', 'webhook authentication is not configured');
     const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
     if (!sameSecret(provided, config.HELIUS_WEBHOOK_AUTH_HEADER)) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
+    const query = z.object({ network: networkSchema.default('mainnet') }).parse(request.query ?? {});
     const payload = Array.isArray(request.body) ? request.body : [request.body];
     const transactions = payload.filter((item) => typeof item === 'object' && item !== null);
     let duplicate = transactions.length > 0;
@@ -45,7 +46,7 @@ export function registerWebhookRoutes(app: FastifyInstance, config: AppConfig, d
         const inserted = db.insertWebhookEventIfAbsent(key, tx);
         if (inserted) {
           duplicate = false;
-          for (const event of extractWebhookInboundEvents([tx])) db.upsertInboundEvent(event);
+          for (const event of extractWebhookInboundEvents([tx])) db.upsertInboundEvent(event, query.network);
         }
       }
     });

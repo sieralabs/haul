@@ -55,9 +55,15 @@ export class HeliusWebhookRegistry {
     }
   }
 
+  private webhookUrl(network: Network): string {
+    const url = new URL(this.config.HELIUS_WEBHOOK_PUBLIC_URL as string);
+    url.searchParams.set('network', network);
+    return url.toString();
+  }
+
   private payload(network: Network, addresses: string[]): Record<string, unknown> {
     return {
-      webhookURL: this.config.HELIUS_WEBHOOK_PUBLIC_URL,
+      webhookURL: this.webhookUrl(network),
       transactionTypes: [],
       accountAddresses: addresses,
       webhookType: network === 'devnet' ? 'enhancedDevnet' : 'enhanced',
@@ -74,36 +80,37 @@ export class HeliusWebhookRegistry {
     this.db.saveWebhookId(network, id);
   }
 
-  private async performSync(network: Network): Promise<void> {
+  private async performSync(network: Network, attempt = 0): Promise<void> {
     if (!this.enabled) return;
     const addresses = this.db.webhookWallets(network, this.config.HELIUS_WEBHOOK_MAX_ADDRESSES);
     if (addresses.length === 0) return;
+    const snapshotKey = addresses.join('\n');
     const desired = this.payload(network, addresses);
     let id = this.db.webhookId(network);
     if (!id) {
       const existing = await this.request('GET', '/v0/webhooks');
       const rows = Array.isArray(existing) ? existing : [];
-      const match = rows.find((row) => isRecord(row) && row.webhookURL === this.config.HELIUS_WEBHOOK_PUBLIC_URL && row.webhookType === desired.webhookType);
+      const match = rows.find((row) => isRecord(row) && row.webhookURL === desired.webhookURL && row.webhookType === desired.webhookType);
       id = webhookId(match);
       if (id) this.db.saveWebhookId(network, id);
     }
     if (!id) {
       await this.createWebhook(network, desired);
-      return;
+    } else {
+      let existingWebhookMissing = false;
+      try {
+        await this.request('GET', `/v0/webhooks/${encodeURIComponent(id)}`);
+      } catch (error) {
+        const upstreamStatus = error instanceof HttpError && isRecord(error.details) ? error.details.upstreamStatus : null;
+        if (upstreamStatus !== 404) throw error;
+        existingWebhookMissing = true;
+      }
+      if (existingWebhookMissing) await this.createWebhook(network, desired);
+      // Always write the desired payload on subscription sync. Helius does not expose enough
+      // auth-header state to prove a rotated secret is current, and subscription syncs are infrequent.
+      else await this.request('PUT', `/v0/webhooks/${encodeURIComponent(id)}`, desired);
     }
-    let current: unknown;
-    try {
-      current = await this.request('GET', `/v0/webhooks/${encodeURIComponent(id)}`);
-    } catch (error) {
-      const upstreamStatus = error instanceof HttpError && isRecord(error.details) ? error.details.upstreamStatus : null;
-      if (upstreamStatus !== 404) throw error;
-      await this.createWebhook(network, desired);
-      return;
-    }
-    const currentAddresses = isRecord(current) && Array.isArray(current.accountAddresses) ? current.accountAddresses.map(String).sort() : [];
-    const desiredAddresses = [...addresses].sort();
-    const unchanged = currentAddresses.length === desiredAddresses.length && currentAddresses.every((address, index) => address === desiredAddresses[index])
-      && isRecord(current) && current.webhookURL === this.config.HELIUS_WEBHOOK_PUBLIC_URL && current.webhookType === desired.webhookType;
-    if (!unchanged) await this.request('PUT', `/v0/webhooks/${encodeURIComponent(id)}`, desired);
+    const latestKey = this.db.webhookWallets(network, this.config.HELIUS_WEBHOOK_MAX_ADDRESSES).join('\n');
+    if (latestKey !== snapshotKey && attempt < 2) await this.performSync(network, attempt + 1);
   }
 }

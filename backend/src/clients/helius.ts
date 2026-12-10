@@ -59,8 +59,8 @@ export class HeliusClient {
   }
 }
 
-export function extractInboundEvents(walletAddress: string, transactions: unknown[], source: InboundEvent['ingestionSource']): Omit<InboundEvent, 'createdAt'>[] {
-  const events: Omit<InboundEvent, 'createdAt'>[] = [];
+export function extractInboundEvents(walletAddress: string, transactions: unknown[], source: InboundEvent['ingestionSource']): Omit<InboundEvent, 'createdAt' | 'network'>[] {
+  const events: Omit<InboundEvent, 'createdAt' | 'network'>[] = [];
   for (const tx of transactions) {
     if (!isRecord(tx)) continue;
     const signature = typeof tx.signature === 'string' ? tx.signature : null;
@@ -106,7 +106,7 @@ export function extractInboundEvents(walletAddress: string, transactions: unknow
   return events;
 }
 
-export function extractWebhookInboundEvents(transactions: unknown[]): Omit<InboundEvent, 'createdAt'>[] {
+export function extractWebhookInboundEvents(transactions: unknown[]): Omit<InboundEvent, 'createdAt' | 'network'>[] {
   const allWallets = new Set<string>();
   for (const tx of transactions) {
     if (!isRecord(tx) || !Array.isArray(tx.tokenTransfers)) continue;
