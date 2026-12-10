@@ -17,6 +17,8 @@ const configSchema = z.object({
   SIWS_DOMAIN: z.string().min(1).default('haul.sieralabs.com'),
   DATABASE_PATH: z.string().default('./data/haul.db'),
   HELIUS_WEBHOOK_AUTH_HEADER: z.string().optional().transform((value) => value?.trim() || undefined),
+  HELIUS_WEBHOOK_PUBLIC_URL: z.url().optional().transform((value) => value?.trim() || undefined),
+  HELIUS_WEBHOOK_MAX_ADDRESSES: z.coerce.number().int().positive().max(100_000).default(1_000),
   TRUST_PROXY_CIDRS: z.string().default('127.0.0.1,::1,172.18.0.0/16'),
   API_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
   API_MAX_LIMIT: z.coerce.number().int().positive().max(500).default(100),
@@ -34,6 +36,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     SOLANA_DEVNET_RPC_URL: config.SOLANA_DEVNET_RPC_URL,
   })) {
     if (!value.startsWith('https://')) throw new Error(`${name} must use HTTPS before API keys or wallet data are sent`);
+  }
+  if (config.HELIUS_WEBHOOK_PUBLIC_URL && !config.HELIUS_WEBHOOK_PUBLIC_URL.startsWith('https://')) {
+    throw new Error('HELIUS_WEBHOOK_PUBLIC_URL must use HTTPS before wallet subscriptions are registered');
   }
   const placeholders = new Set(['replace-me', 'change-me', 'changeme', 'example', 'placeholder']);
   if (config.HELIUS_WEBHOOK_AUTH_HEADER && placeholders.has(config.HELIUS_WEBHOOK_AUTH_HEADER.toLowerCase())) {

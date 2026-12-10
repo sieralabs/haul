@@ -139,7 +139,7 @@ CoinGecko responses are cached by freshness need and constrained by a server-sid
 
 - SKR per-epoch attribution allocates the exact onchain share-price yield delta across bounded 48-hour epochs and values each row with dated CoinGecko prices. Rows are explicitly marked estimated when stake-history pagination or epoch retention is truncated; Haul does not fabricate a custodial reward ledger.
 - Share receipts currently share text plus an Explorer link; image-card sharing is planned.
-- Helius webhook ingestion is implemented server-side but public webhook registration is environment-specific.
+- Helius webhook ingestion is implemented server-side. Authenticated wallets are subscribed through the backend, which creates or updates the public Helius webhook when `HELIUS_WEBHOOK_PUBLIC_URL` and `HELIUS_WEBHOOK_AUTH_HEADER` are configured.
 - Production release signing requires CI secrets or local signing environment variables.
 
 ## Screenshots

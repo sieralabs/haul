@@ -69,6 +69,10 @@ class HaulApiClient(private val baseUrl: String) {
         post<JsonObject, PinRequest>("/v1/pins", PinRequest(walletAddress, mint, pinned))
     }
 
+    suspend fun subscribeWebhook(walletAddress: String, network: String) {
+        post<JsonObject, WebhookSubscriptionRequest>("/v1/webhooks/subscriptions", WebhookSubscriptionRequest(walletAddress, network))
+    }
+
     suspend fun prepareBurnClose(request: BurnPrepareRequest): BurnClosePlanDto =
         post("/v1/actions/burn-close/prepare", request)
 

@@ -145,6 +145,8 @@ class HaulRepository(
 
     suspend fun setPin(walletAddress: String, mint: String, pinned: Boolean) = api.setPin(walletAddress, mint, pinned)
 
+    suspend fun subscribeWebhook(walletAddress: String, network: String) = api.subscribeWebhook(walletAddress, network)
+
     suspend fun prepareBurnClose(owner: String, network: String, tokenAccounts: List<String>, allowNonZeroBurn: Boolean): BurnClosePlanDto =
         api.prepareBurnClose(BurnPrepareRequest(owner, network, tokenAccounts, allowNonZeroBurn))
 
