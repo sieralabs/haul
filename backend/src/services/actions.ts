@@ -135,7 +135,7 @@ export class ActionService {
     }
     if (chain.status !== 'pending') this.db.markSubmittedTransactionAuthoritative(input.signature, input.owner, input.network);
     const terminal = chain.status !== 'pending';
-    this.db.insertReceiptIfAbsent({
+    const initialReceipt = {
       signature: input.signature,
       walletAddress: input.owner,
       network: input.network,
@@ -149,9 +149,15 @@ export class ActionService {
       retainedHoldings: input.retainedHoldings,
       status: chain.status,
       confirmedAt: terminal ? new Date().toISOString() : null,
-    });
-    const stored = this.db.getReceipt(input.signature);
+    };
+    const inserted = this.db.insertReceiptIfAbsent(initialReceipt);
+    let stored = this.db.getReceipt(input.signature);
     if (!stored) throw new HttpError(500, 'RECEIPT_INSERT_FAILED', 'receipt could not be recorded');
+    if (!inserted && terminal && (stored.status === 'pending' || stored.status === 'expired')) {
+      this.db.upsertReceipt(initialReceipt);
+      stored = this.db.getReceipt(input.signature);
+      if (!stored) throw new HttpError(500, 'RECEIPT_INSERT_FAILED', 'receipt could not be recorded');
+    }
     return stored;
   }
 

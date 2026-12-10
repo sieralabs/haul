@@ -65,25 +65,7 @@ export function registerActionRoutes(app: FastifyInstance, deps: {
         throw new HttpError(409, 'SUBMIT_IDENTITY_CONFLICT', 'transaction signature is already bound to a different wallet');
       }
       if (existing && existing.network !== body.network) {
-        if (existing.authoritative) {
-          throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
-        }
-        let originalNetworkHasTransaction = false;
-        try {
-          originalNetworkHasTransaction = await solana.transactionExists(expectedSignature, existing.network);
-        } catch {
-          throw new HttpError(409, 'SUBMIT_NETWORK_UNCERTAIN', 'the earlier network submission could not be checked; retry before changing networks');
-        }
-        if (originalNetworkHasTransaction) {
-          db.markSubmittedTransactionAuthoritative(expectedSignature, existing.walletAddress, existing.network);
-          throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already present on another network');
-        }
-        if (db.getReceipt(expectedSignature)) {
-          throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'a receipt is already bound to the earlier network');
-        }
-        if (!db.rebindProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network)) {
-          throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
-        }
+        throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
       }
       if (!existing) db.recordSubmittedTransaction(expectedSignature, body.owner, body.network, false);
       let signature: string;

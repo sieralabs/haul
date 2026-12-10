@@ -480,7 +480,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         repository.clearPendingRecovery(request.signature)
                     }
                     val state = _uiState.value
-                    if (state.connectedAddress == request.owner && state.network == request.network && state.burnPlan == null && state.sellPreparation == null) {
+                    if (state.connectedAddress == request.owner && state.network == request.network) {
                         _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
                     }
                 }
