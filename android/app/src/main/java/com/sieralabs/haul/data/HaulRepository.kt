@@ -93,9 +93,13 @@ class HaulRepository(
 
     suspend fun savePendingReceipt(request: ReceiptRequest) {
         appContext.haulDataStore.edit { prefs ->
-            val existing = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+            val currentEntries = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
                 runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == request.signature }
+            }
+            val legacyEntries = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }
+            val existing = (currentEntries + legacyEntries).distinctBy { it.signature }.filterNot { it.signature == request.signature }
             prefs.remove(legacyPendingReceiptKey)
             prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
         }
@@ -127,9 +131,13 @@ class HaulRepository(
 
     suspend fun savePendingRecovery(request: ReceiptRequest, transactionBase64: String) {
         appContext.haulDataStore.edit { prefs ->
-            val existing = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+            val currentEntries = prefs[pendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
                 runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
-            }.filterNot { it.signature == request.signature }
+            }
+            val legacyEntries = prefs[legacyPendingReceiptKey].orEmpty().split('\n').filter { it.isNotBlank() }.mapNotNull { encoded ->
+                runCatching { json.decodeFromString(ReceiptRequest.serializer(), encoded) }.getOrNull()
+            }
+            val existing = (currentEntries + legacyEntries).distinctBy { it.signature }.filterNot { it.signature == request.signature }
             prefs.remove(legacyPendingReceiptKey)
             prefs[pendingReceiptKey] = (existing + request).joinToString("\n") { json.encodeToString(ReceiptRequest.serializer(), it) }
             val entries = prefs[pendingSignedTransactionsKey].orEmpty().split('\n').filter { it.isNotBlank() }

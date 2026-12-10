@@ -80,7 +80,7 @@ export HAUL_RELEASE_KEY_PASSWORD=...
 Verify that no backend key was packaged:
 
 ```bash
-scripts/verify-apk-no-secrets.sh android/app/build/outputs/apk/release/app-release.apk
+../scripts/verify-apk-no-secrets.sh app/build/outputs/apk/release/app-release.apk
 ```
 
 ## Architecture

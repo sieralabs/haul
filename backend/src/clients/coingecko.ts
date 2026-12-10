@@ -66,11 +66,11 @@ export class CoinGeckoClient {
 
   private async request(path: string, ttlMs: number): Promise<unknown> {
     this.rollDay();
-    if (this.callsToday >= this.config.COINGECKO_DAILY_BUDGET) {
-      throw new HttpError(429, 'COINGECKO_BUDGET_EXCEEDED', 'CoinGecko daily call budget exhausted');
-    }
     const key = `cg:${path}`;
     return this.cache.wrap(key, ttlMs, async () => {
+      if (this.callsToday >= this.config.COINGECKO_DAILY_BUDGET) {
+        throw new HttpError(429, 'COINGECKO_BUDGET_EXCEEDED', 'CoinGecko daily call budget exhausted');
+      }
       this.callsToday += 1;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), this.config.API_TIMEOUT_MS);

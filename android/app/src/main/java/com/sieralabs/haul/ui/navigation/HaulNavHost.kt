@@ -142,7 +142,7 @@ fun HaulNavHost(
                         onReviewSelection = { accounts ->
                             val allowBurn = state.inventory?.accounts?.any { it.tokenAccount in accounts && it.balanceRaw != "0" } == true
                             onPrepareBurn(accounts, allowBurn)
-                            navController.navigate("review/selection/burn")
+                            if (state.connectedAddress != null && state.isSessionVerified) navController.navigate("review/selection/burn")
                         },
                         onSell = { tokenAccount ->
                             navController.navigate("review/$tokenAccount/sell")

@@ -385,7 +385,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
                 refreshInventory().join()
             }
-            "Cleanup confirmed: $signature"
+            when (reconciled.status) {
+                "confirmed" -> "Cleanup confirmed: $signature"
+                "failed" -> "Cleanup transaction failed on-chain: $signature"
+                "expired" -> "Cleanup submission needs reconciliation: $signature"
+                else -> "Cleanup submitted; confirmation pending: $signature"
+            }
         }
     }
 
@@ -418,7 +423,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
                 refreshInventory().join()
             }
-            "Sell confirmed: $signature"
+            when (reconciled.status) {
+                "confirmed" -> "Sell confirmed: $signature"
+                "failed" -> "Sell transaction failed on-chain: $signature"
+                "expired" -> "Sell submission needs reconciliation: $signature"
+                else -> "Sell submitted; confirmation pending: $signature"
+            }
         }
     }
 
@@ -495,7 +505,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repository.clearPendingRecovery(request.signature)
             }
             val state = _uiState.value
-            if (state.connectedAddress == request.owner && state.network == request.network) {
+            if (state.connectedAddress == request.owner && state.network == request.network && state.burnPlan == null && state.sellPreparation == null) {
                 _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
             }
         } finally {

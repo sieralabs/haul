@@ -1,5 +1,6 @@
 package com.sieralabs.haul.work
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -53,6 +54,10 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
 
     private fun notifyArrival(tokenAccount: String, count: Int, owner: String, network: String): Boolean {
         if (ContextCompat.checkSelfPermission(applicationContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return false
+        val systemManager = applicationContext.getSystemService(NotificationManager::class.java)
+        val channel = systemManager?.getNotificationChannel(CHANNEL_ID)
+        if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
         val base = Intent(Intent.ACTION_VIEW, Uri.parse("haul://review/$tokenAccount/burn?owner=$owner&network=$network"), applicationContext, com.sieralabs.haul.MainActivity::class.java)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         fun actionIntent(action: String): PendingIntent {

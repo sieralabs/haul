@@ -57,9 +57,12 @@ export class SiwsService {
     const signedMessage = input.signedMessageBase64
       ? new TextDecoder().decode(decodeBase64(input.signedMessageBase64, 'signedMessageBase64'))
       : stored.message;
-    const nonceBound = signedMessage.includes(`Nonce: ${input.nonce}`);
-    if (!signedMessage.includes(stored.domain) || !nonceBound) {
-      throw new HttpError(401, 'SIWS_MESSAGE_MISMATCH', 'signed message does not bind the issued nonce and domain');
+    const lines = signedMessage.split('\n').map((line) => line.trim());
+    const exactDomain = lines[0] === `${stored.domain} wants you to sign in with your Solana account:`;
+    const exactUri = lines.includes(`URI: https://${stored.domain}`);
+    const exactNonce = lines.includes(`Nonce: ${input.nonce}`);
+    if (!exactDomain || !exactUri || !exactNonce) {
+      throw new HttpError(401, 'SIWS_MESSAGE_MISMATCH', 'signed message does not exactly bind the issued domain, URI, and nonce');
     }
     const chainMatch = /^Chain(?: ID)?:\s*(?:solana:)?(mainnet|devnet|testnet)\s*$/im.exec(signedMessage);
     const expectedNetwork = stored.message.includes('Chain: solana:devnet') ? 'devnet' : 'mainnet';

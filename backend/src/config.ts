@@ -27,6 +27,14 @@ export type AppConfig = z.infer<typeof configSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const config = configSchema.parse(env);
+  for (const [name, value] of Object.entries({
+    COINGECKO_BASE_URL: config.COINGECKO_BASE_URL,
+    HELIUS_BASE_URL: config.HELIUS_BASE_URL,
+    SOLANA_RPC_URL: config.SOLANA_RPC_URL,
+    SOLANA_DEVNET_RPC_URL: config.SOLANA_DEVNET_RPC_URL,
+  })) {
+    if (!value.startsWith('https://')) throw new Error(`${name} must use HTTPS before API keys or wallet data are sent`);
+  }
   const placeholders = new Set(['replace-me', 'change-me', 'changeme', 'example', 'placeholder']);
   if (config.HELIUS_WEBHOOK_AUTH_HEADER && placeholders.has(config.HELIUS_WEBHOOK_AUTH_HEADER.toLowerCase())) {
     throw new Error('HELIUS_WEBHOOK_AUTH_HEADER is a placeholder; use a random secret or leave it empty to disable ingestion');

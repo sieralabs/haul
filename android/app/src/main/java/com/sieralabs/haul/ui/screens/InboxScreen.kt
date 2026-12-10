@@ -78,7 +78,7 @@ fun InboxScreen(
 ) {
     var selected by remember { mutableStateOf(setOf<String>()) }
     LaunchedEffect(state.inventory?.accounts, state.activeAddress, state.network) {
-        val valid = state.inventory?.accounts?.map { it.tokenAccount }?.toSet() ?: emptySet()
+        val valid = state.inventory?.accounts?.filter { !it.excluded && it.state != "frozen" }?.map { it.tokenAccount }?.toSet() ?: emptySet()
         selected = selected.intersect(valid)
     }
     LazyColumn(

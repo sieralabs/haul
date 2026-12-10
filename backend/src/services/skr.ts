@@ -1,5 +1,5 @@
 import { Connection, PublicKey } from '@solana/web3.js';
-import { getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import type { AppConfig } from '../config.js';
 import { CoinGeckoClient } from '../clients/coingecko.js';
 import { SKR_MINT, SKR_STAKE_CONFIG, SKR_STAKING_PROGRAM } from '../constants.js';
@@ -32,22 +32,26 @@ export class SkrService {
     const connection = new Connection(this.config.SOLANA_RPC_URL, 'confirmed');
     const ownerKey = new PublicKey(owner);
     const skrMint = new PublicKey(SKR_MINT);
-    const ata = getAssociatedTokenAddressSync(skrMint, ownerKey);
-    const [ataInfo, stakeAccounts, stakeConfigInfo, prices] = await Promise.all([
-      connection.getAccountInfo(ata, 'confirmed'),
+    const [legacyTokenAccounts, token2022Accounts, stakeAccounts, stakeConfigInfo, prices] = await Promise.all([
+      connection.getTokenAccountsByOwner(ownerKey, { programId: TOKEN_PROGRAM_ID }, 'confirmed'),
+      connection.getTokenAccountsByOwner(ownerKey, { programId: TOKEN_2022_PROGRAM_ID }, 'confirmed'),
       connection.getProgramAccounts(new PublicKey(SKR_STAKING_PROGRAM), {
         commitment: 'confirmed',
         filters: [
           { dataSize: USER_STAKE_ACCOUNT_SIZE },
           { memcmp: { offset: USER_STAKE_USER_OFFSET, bytes: owner } },
         ],
-      }).catch(() => []),
+      }),
       connection.getAccountInfo(new PublicKey(SKR_STAKE_CONFIG), 'confirmed'),
       this.coingecko.simplePrices(['solana', 'seeker']).catch(() => ({ solana: null, seeker: null })),
     ]);
 
     let liquidRaw = 0n;
-    if (ataInfo && ataInfo.data.length >= 72) liquidRaw = ataInfo.data.readBigUInt64LE(64);
+    for (const account of [...legacyTokenAccounts.value, ...token2022Accounts.value]) {
+      if (account.account.data.length < 72) continue;
+      const accountMint = new PublicKey(account.account.data.subarray(0, 32));
+      if (accountMint.equals(skrMint)) liquidRaw += account.account.data.readBigUInt64LE(64);
+    }
     let depositedRaw = 0n;
     let currentRaw = 0n;
     let unstakingRaw = 0n;

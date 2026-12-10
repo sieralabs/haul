@@ -46,7 +46,8 @@ fun WatchScreen(state: HaulUiState, onWatch: (String?) -> Unit, onOpenDemo: () -
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { onWatch(input) }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Watch address") }
+                Button(onClick = { onWatch(input) }, enabled = valid && state.connectedAddress == null, modifier = Modifier.fillMaxWidth()) { Text("Watch address") }
+                if (state.connectedAddress != null) Text("Disconnect the connected wallet before watch mode can become active.", color = TextMuted, style = MaterialTheme.typography.labelSmall)
                 OutlinedButton(
                     onClick = {
                         input = "D2ehKLUQApN8ZxcANjwuTJC7bk7BMJn2voofXy17tCrs"

@@ -65,7 +65,8 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                     OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Back to inbox") }
                     Button(
                         onClick = {
-                            val text = "Haul cleanup receipt: ${receipt.confirmedNetSol ?: 0.0} SOL returned. Tx ${receipt.signature}. ${receipt.explorerUrl}\nData by CoinGecko API"
+                            val amount = receipt.confirmedNetSol?.let { "%.6f SOL returned".format(it) } ?: "confirmation is still pending"
+                            val text = "Haul cleanup receipt: $amount. Tx ${receipt.signature}. ${receipt.explorerUrl}\nData by CoinGecko API"
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, text)

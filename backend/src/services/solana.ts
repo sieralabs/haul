@@ -214,6 +214,7 @@ export class SolanaService {
     const feeCalculator = await connection.getFeeForMessage(transaction.compileMessage(), 'confirmed');
     const fee = feeCalculator.value ?? 5_000 * input.accounts.length;
     const serialized = transaction.serialize({ requireAllSignatures: false, verifySignatures: false });
+    if (serialized.length > 1232) throw new HttpError(400, 'BATCH_TOO_LARGE', 'selected instructions exceed the legacy transaction size limit');
     const simulation = await connection.simulateTransaction(transaction, undefined, true);
     const simulationError = simulation.value.err ? JSON.stringify(simulation.value.err) : null;
     return {

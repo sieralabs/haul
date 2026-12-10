@@ -104,6 +104,7 @@ export class InventoryService {
     const items = accounts.map((account) => this.presentAccount(account, {
       pins,
       sgtMints,
+      owner,
       price: prices.get(account.mint) ?? multi.get(account.mint)?.priceUsd ?? null,
       enrichment: infoByMint.get(account.mint) ?? multi.get(account.mint),
       topHolderConcentrationPct: concentration.get(account.mint) ?? null,
@@ -140,6 +141,7 @@ export class InventoryService {
   }
 
   private presentAccount(account: RawTokenAccount, context: {
+    owner: string;
     pins: Set<string>;
     sgtMints: Set<string>;
     price: number | null;
@@ -155,6 +157,7 @@ export class InventoryService {
     else if (DEFAULT_EXCLUDED_MINTS.has(account.mint)) exclusionReason = 'protected ecosystem asset';
     else if (context.sgtMints.has(account.mint)) exclusionReason = 'Seeker Genesis Token is excluded';
     else if (pinned) exclusionReason = 'pinned by user';
+    else if ((account.closeAuthority ?? account.owner) !== context.owner) exclusionReason = 'close authority differs';
     else if (account.nftLike) exclusionReason = 'NFT-like holding is excluded';
     else if (account.state === 'frozen') exclusionReason = 'frozen account';
     const price = context.price;

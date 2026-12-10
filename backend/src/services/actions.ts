@@ -125,6 +125,10 @@ export class ActionService {
     }
     if (existing) return this.refreshReceipt(input.signature);
     const chain = await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
+    const currentBinding = this.db.submittedTransaction(input.signature);
+    if (!currentBinding || currentBinding.walletAddress !== input.owner || currentBinding.network !== input.network) {
+      throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'submission binding changed before the receipt could be recorded');
+    }
     if (!submitted.authoritative && chain.status === 'pending') {
       throw new HttpError(409, 'RECEIPT_SUBMISSION_PENDING', 'transaction submission is not authoritative and no chain transaction is visible yet');
     }
@@ -173,7 +177,7 @@ export class ActionService {
       feeLamports: chain.feeLamports ?? null,
       grossReclaimLamports: latest.grossReclaimLamports,
       confirmedNetLamports: chain.confirmedNetLamports ?? null,
-      accountsClosed: latest.accountsClosed,
+      accountsClosed: chain.status === 'failed' ? [] : latest.accountsClosed,
       retainedHoldings: latest.retainedHoldings,
       status: expiredWithoutLanding ? 'expired' : chain.status,
       confirmedAt: terminal ? new Date().toISOString() : null,
