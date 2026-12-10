@@ -210,12 +210,35 @@ data class SkrStakingDto(
 )
 
 @Serializable
+data class SkrEpochDto(
+    val epoch: Long,
+    val startAt: String,
+    val endAt: String,
+    val secondsActive: Long,
+    val rewardSkr: Double,
+    val priceUsd: Double? = null,
+    val usdValue: Double? = null,
+)
+
+@Serializable
+data class SkrYieldAttributionDto(
+    val method: String,
+    val complete: Boolean = false,
+    val epochSeconds: Long = 172800,
+    val epochs: List<SkrEpochDto> = emptyList(),
+    val truncatedEpochs: Boolean = false,
+    val positionsObserved: Int? = null,
+    val positionCount: Int? = null,
+)
+
+@Serializable
 data class SkrPanelDto(
     val walletAddress: String,
     val mint: String,
     val attribution: String,
     val liquid: SkrLiquidDto,
     val staking: SkrStakingDto,
+    val yieldAttribution: SkrYieldAttributionDto? = null,
     val spotUsd: Double? = null,
     val fetchedAt: String,
 )
