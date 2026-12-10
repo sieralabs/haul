@@ -6,7 +6,7 @@
 
 **The Seeker inbox for everything that lands in your wallet.**
 
-[Download the signed Android APK](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.2-demo.apk)
+[Download the signed Android APK](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.3-premium.apk)
 
 Haul prices inbound Solana tokens with CoinGecko data, separates market mark / liquidity reserve / exact quoted proceeds, and helps a Seeker owner **Keep**, **Sell**, or **Burn + Reclaim** token-account rent through a wallet-signed native Android flow.
 
@@ -176,7 +176,7 @@ Other verification completed:
 
 ## Download
 
-- [Signed release APK — haul-v0.2-demo.apk](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.2-demo.apk)
+- [Signed release APK — haul-v0.3-premium.apk](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.3-premium.apk)
 - [GitHub release](https://github.com/sieralabs/haul/releases/tag/v0.1.0)
 
 ## License
