@@ -43,6 +43,7 @@ fun ReviewScreen(
     onSignSell: () -> Unit,
     onBack: () -> Unit,
     onReceipt: (String) -> Unit,
+    onConnect: () -> Unit,
 ) {
     LaunchedEffect(state.receipt?.signature) {
         state.receipt?.signature?.let(onReceipt)
@@ -111,6 +112,13 @@ fun ReviewScreen(
         }
         if (state.burnPlan == null && state.sellPreparation == null && !state.isActionLoading) {
             item { EmptyState("Nothing is ready to sign", "Choose Keep, Sell, or Burn + Reclaim from the inbox. Haul will show exact fees and amounts here first.") }
+            if (state.connectedAddress == null || !state.isSessionVerified) {
+                item {
+                    Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (state.connectedAddress == null) "Connect wallet to continue" else "Verify wallet to continue")
+                    }
+                }
+            }
         }
         item { Text("Data by CoinGecko API", color = TextMuted, style = MaterialTheme.typography.labelSmall) }
     }

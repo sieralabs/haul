@@ -196,6 +196,7 @@ fun HaulNavHost(
                         onSignSell = onSignSell,
                         onBack = { navController.popBackStack() },
                         onReceipt = { navController.navigate(Routes.Receipt) },
+                        onConnect = onConnect,
                     )
                 }
                 composable(Routes.Receipt) {

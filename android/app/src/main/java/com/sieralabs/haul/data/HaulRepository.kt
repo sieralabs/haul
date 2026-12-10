@@ -151,7 +151,7 @@ class HaulRepository(
     suspend fun refreshInventory(address: String, network: String, watch: Boolean): InventoryResponseDto {
         return try {
             val response = api.inventory(address, network, watch)
-            db.inventorySnapshots().upsert(InventorySnapshotEntity(address, network, json.encodeToString(InventoryResponseDto.serializer(), response), response.fetchedAt))
+            db.inventorySnapshots().upsert(InventorySnapshotEntity(address, network, json.encodeToString(InventoryResponseDto.serializer(), response.publicCacheCopy()), response.fetchedAt))
             response
         } catch (error: Exception) {
             val cached = cachedInventory(address, network)
@@ -161,7 +161,20 @@ class HaulRepository(
 
     suspend fun cachedInventory(address: String, network: String): InventoryResponseDto? {
         val row = db.inventorySnapshots().get(address, network) ?: return null
-        return runCatching { json.decodeFromString(InventoryResponseDto.serializer(), row.payloadJson) }.getOrNull()
+        return runCatching { json.decodeFromString(InventoryResponseDto.serializer(), row.payloadJson).publicCacheCopy() }.getOrNull()
+    }
+
+    private fun InventoryResponseDto.publicCacheCopy(): InventoryResponseDto {
+        val publicAccounts = accounts.map { account ->
+            if (account.exclusionReason == "pinned by user") account.copy(pinned = false, excluded = false, exclusionReason = null)
+            else account.copy(pinned = false)
+        }
+        val publicReclaimable = publicAccounts.filter { !it.excluded && it.state != "frozen" }.sumOf { it.lamports }
+        return copy(
+            accounts = publicAccounts,
+            reclaimableLamports = publicReclaimable,
+            reclaimableSol = publicReclaimable / 1_000_000_000.0,
+        )
     }
 
     suspend fun setPin(walletAddress: String, mint: String, pinned: Boolean) = api.setPin(walletAddress, mint, pinned)
