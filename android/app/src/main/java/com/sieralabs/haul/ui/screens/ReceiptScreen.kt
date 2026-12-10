@@ -1,6 +1,5 @@
 package com.sieralabs.haul.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +22,7 @@ import com.sieralabs.haul.ui.components.MetricTile
 import com.sieralabs.haul.ui.components.PremiumCard
 import com.sieralabs.haul.ui.components.formatSol
 import com.sieralabs.haul.ui.components.shortAddress
+import com.sieralabs.haul.ui.share.shareReceiptImage
 import com.sieralabs.haul.ui.theme.Gold400
 import com.sieralabs.haul.ui.theme.Mint400
 import com.sieralabs.haul.ui.theme.TextMuted
@@ -64,17 +64,9 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Back to inbox") }
                     Button(
-                        onClick = {
-                            val amount = receipt.confirmedNetSol?.let { "%.6f SOL returned".format(it) } ?: "confirmation is still pending"
-                            val text = "Haul cleanup receipt: $amount. Tx ${receipt.signature}. ${receipt.explorerUrl}\nData by CoinGecko API"
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share cleanup receipt"))
-                        },
+                        onClick = { shareReceiptImage(context, receipt) },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Share receipt") }
+                    ) { Text("Share image") }
                 }
             }
         }
