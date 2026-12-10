@@ -14,6 +14,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -43,13 +47,16 @@ fun ReviewScreen(
     action: String,
     onSignBurn: () -> Unit,
     onSignSell: () -> Unit,
+    canConfirmKeep: Boolean,
     onKeep: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     onReceipt: (String) -> Unit,
     onConnect: () -> Unit,
 ) {
+    var initialReceiptSignature by remember { mutableStateOf(state.receipt?.signature) }
     LaunchedEffect(state.receipt?.signature) {
-        state.receipt?.signature?.let(onReceipt)
+        state.receipt?.signature?.takeIf { it != initialReceiptSignature }?.let(onReceipt)
+        initialReceiptSignature = state.receipt?.signature
     }
     val keepToken = if (action == "keep") state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount } else null
     LazyColumn(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -132,7 +139,7 @@ fun ReviewScreen(
                                     onKeep(keepToken.mint, true)
                                     onBack()
                                 },
-                                enabled = !keepToken.pinned,
+                                enabled = !keepToken.pinned && canConfirmKeep,
                                 modifier = Modifier.weight(1.4f),
                             ) { Text(if (keepToken.pinned) "Already kept" else "Pin this holding") }
                         }

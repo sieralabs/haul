@@ -87,6 +87,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   }
 
   const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const activeSubmissions = new Set<string>();
   function consumeRateLimit(key: string, limit: number, windowMs: number): boolean {
     const now = Date.now();
     const current = rateBuckets.get(key);
@@ -236,6 +237,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     }).parse(request.body);
     requireWalletSession(request, body.owner, body.network);
     const expectedSignature = solana.validateOwnerSignedTransaction(body.transactionBase64, body.owner);
+    if (activeSubmissions.has(expectedSignature)) throw new HttpError(409, 'SUBMISSION_IN_PROGRESS', 'this signed transaction is already being submitted');
+    activeSubmissions.add(expectedSignature);
+    try {
     const existing = db.submittedTransaction(expectedSignature);
     if (existing && existing.walletAddress !== body.owner) {
       throw new HttpError(409, 'SUBMIT_IDENTITY_CONFLICT', 'transaction signature is already bound to a different wallet');
@@ -253,6 +257,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
       if (originalNetworkHasTransaction) {
         db.markSubmittedTransactionAuthoritative(expectedSignature, existing.walletAddress, existing.network);
         throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already present on another network');
+      }
+      if (db.getReceipt(expectedSignature)) {
+        throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'a receipt is already bound to the earlier network');
       }
       if (!db.rebindProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network)) {
         throw new HttpError(409, 'SUBMIT_NETWORK_CONFLICT', 'transaction signature is already bound to another network');
@@ -284,6 +291,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     }
     db.markSubmittedTransactionAuthoritative(expectedSignature, body.owner, body.network);
     return { signature, network: body.network };
+    } finally {
+      activeSubmissions.delete(expectedSignature);
+    }
   });
 
   app.post('/v1/receipts', async (request) => {
@@ -339,14 +349,17 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     const provided = request.headers.authorization ?? request.headers['x-helius-auth'];
     if (!sameSecret(provided, config.HELIUS_WEBHOOK_AUTH_HEADER)) throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'webhook authentication failed');
     const payload = Array.isArray(request.body) ? request.body : [request.body];
-    const signature = typeof payload[0] === 'object' && payload[0] !== null && 'signature' in payload[0] ? String(payload[0].signature) : 'unknown';
-    const key = `helius:${signature}`;
-    let duplicate = false;
+    const transactions = payload.filter((item) => typeof item === 'object' && item !== null);
+    let duplicate = transactions.length > 0;
     const processWebhook = db.db.transaction(() => {
-      const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(payload));
-      duplicate = inserted.changes === 0;
-      if (!duplicate) {
-        for (const event of extractWebhookInboundEvents(payload)) db.upsertInboundEvent(event);
+      for (const tx of transactions) {
+        const signature = typeof tx === 'object' && tx !== null && 'signature' in tx ? String(tx.signature) : createHash('sha256').update(JSON.stringify(tx)).digest('hex');
+        const key = `helius:${signature}`;
+        const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(tx));
+        if (inserted.changes > 0) {
+          duplicate = false;
+          for (const event of extractWebhookInboundEvents([tx])) db.upsertInboundEvent(event);
+        }
       }
     });
     processWebhook();

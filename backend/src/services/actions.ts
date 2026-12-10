@@ -124,7 +124,11 @@ export class ActionService {
       throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'submitted transaction is bound to a different wallet or network');
     }
     if (existing) return this.refreshReceipt(input.signature);
-    await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
+    const chain = await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
+    if (!submitted.authoritative && chain.status === 'pending') {
+      throw new HttpError(409, 'RECEIPT_SUBMISSION_PENDING', 'transaction submission is not authoritative and no chain transaction is visible yet');
+    }
+    if (chain.status !== 'pending') this.db.markSubmittedTransactionAuthoritative(input.signature, input.owner, input.network);
     this.db.insertReceiptIfAbsent({
       signature: input.signature,
       walletAddress: input.owner,
