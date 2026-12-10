@@ -15,7 +15,6 @@ import androidx.core.content.FileProvider
 import com.sieralabs.haul.data.api.ReceiptDto
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.roundToInt
 
 private const val CARD_WIDTH = 1080
 private const val CARD_HEIGHT = 1350
@@ -57,7 +56,7 @@ private fun drawMetric(canvas: Canvas, label: String, value: String, x: Float, y
     canvas.drawText(value, x, y + 46f, textPaint(Color.rgb(243, 247, 251), 38f, true))
 }
 
-fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
+private fun shareReceiptImageOrThrow(context: Context, receipt: ReceiptDto) {
     val bitmap = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
 
@@ -104,24 +103,40 @@ fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
     val gold = Color.rgb(243, 199, 107)
     val muted = Color.rgb(154, 169, 187)
 
+    val isSale = receipt.action == "sell"
+    val title = if (isSale) "Haul sale receipt" else "Haul cleanup receipt"
+    val subtitle = when {
+        receipt.status == "pending" -> "Transaction is awaiting confirmation"
+        receipt.status == "expired" -> "Transaction needs reconciliation"
+        receipt.status == "failed" -> "Chain execution failed"
+        isSale -> "Net sale result in your wallet"
+        else -> "Rent returned to your wallet"
+    }
+    val resultLabel = when (receipt.status) {
+        "confirmed" -> if (isSale) "chain-verified net sale result" else "chain-verified cleanup proceeds"
+        "failed" -> "chain-verified net fee impact"
+        "expired" -> "unresolved transaction outcome"
+        else -> "unconfirmed wallet result"
+    }
     drawPill(canvas, if (receipt.status == "confirmed") "CONFIRMED ON SOLANA" else receipt.status.uppercase(), 112f, 126f, if (receipt.status == "confirmed") mint else gold)
-    canvas.drawText("Haul cleanup receipt", 112f, 252f, textPaint(Color.rgb(243, 247, 251), 56f, true))
-    canvas.drawText("Rent returned to your wallet", 112f, 302f, textPaint(muted, 28f))
+    canvas.drawText(title, 112f, 252f, textPaint(Color.rgb(243, 247, 251), 56f, true))
+    canvas.drawText(subtitle, 112f, 302f, textPaint(muted, 28f))
 
-    canvas.drawText(receipt.confirmedNetSol?.let { "%.6f SOL".format(it) } ?: solText(receipt.confirmedNetLamports), 112f, 444f, textPaint(mint, 92f, true))
-    canvas.drawText("verified cleanup proceeds", 112f, 500f, textPaint(muted, 28f))
+    canvas.drawText(receipt.confirmedNetSol?.let { "%.6f SOL".format(it) } ?: solText(receipt.confirmedNetLamports), 112f, 444f, textPaint(if (receipt.status == "failed") gold else mint, 92f, true))
+    canvas.drawText(resultLabel, 112f, 500f, textPaint(muted, 28f))
 
     val divider = Paint().apply { color = Color.argb(42, 255, 255, 255); strokeWidth = 2f }
     canvas.drawLine(112f, 552f, CARD_WIDTH - 112f, 552f, divider)
 
     drawMetric(canvas, "network fee", receipt.feeLamports?.let { solText(it) } ?: "—", 112f, 630f)
-    drawMetric(canvas, "accounts closed", receipt.accountsClosed.size.toString(), 502f, 630f)
+    drawMetric(canvas, if (receipt.status == "confirmed") "accounts closed" else "closures reported", receipt.accountsClosed.size.toString(), 502f, 630f)
     drawMetric(canvas, "action", receipt.action.replace('-', ' ').uppercase(), 112f, 756f)
     drawMetric(canvas, "network", receipt.network.uppercase(), 502f, 756f)
 
     canvas.drawText("TRANSACTION", 112f, 900f, textPaint(Color.rgb(101, 115, 134), 24f, true))
     canvas.drawText(shortSignature(receipt.signature), 112f, 950f, textPaint(Color.rgb(243, 247, 251), 34f, true))
-    canvas.drawText(receipt.explorerUrl, 112f, 1002f, textPaint(mint, 23f))
+    val explorerDisplay = "explorer.solana.com/tx/" + shortSignature(receipt.signature) + if (receipt.network == "devnet") "?cluster=devnet" else ""
+    canvas.drawText(explorerDisplay, 112f, 1002f, textPaint(mint, 23f))
 
     val footerY = 1128f
     val logoRect = RectF(112f, footerY - 40f, 184f, footerY + 32f)
@@ -129,7 +144,7 @@ fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
     canvas.drawRoundRect(logoRect, 36f, 36f, logoPaint)
     canvas.drawText("H", 137f, footerY + 10f, textPaint(mint, 48f, true))
     canvas.drawText("Haul", 216f, footerY - 2f, textPaint(Color.rgb(243, 247, 251), 34f, true))
-    canvas.drawText("Seeker inbox • rent recovery", 216f, footerY + 34f, textPaint(muted, 24f))
+    canvas.drawText("Seeker inbox • verifiable receipts", 216f, footerY + 34f, textPaint(muted, 24f))
     canvas.drawText("Data by CoinGecko API", 112f, CARD_HEIGHT - 120f, textPaint(Color.rgb(101, 115, 134), 22f))
 
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
@@ -138,7 +153,7 @@ fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
     bitmap.recycle()
 
     val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-    val amount = receipt.confirmedNetSol?.let { "%.6f SOL returned".format(it) } ?: "cleanup confirmation pending"
+    val amount = receipt.confirmedNetSol?.let { "%.6f SOL net wallet change".format(it) } ?: "transaction confirmation pending"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -147,4 +162,22 @@ fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, "Share cleanup receipt"))
+}
+
+
+private fun shareReceiptText(context: Context, receipt: ReceiptDto) {
+    val amount = receipt.confirmedNetSol?.let { "%.6f SOL net wallet change".format(it) } ?: "transaction confirmation pending"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "Haul ${receipt.action} receipt: $amount. Tx ${receipt.signature}. ${receipt.explorerUrl}\nData by CoinGecko API")
+    }
+    context.startActivity(Intent.createChooser(intent, "Share receipt"))
+}
+
+fun shareReceiptImage(context: Context, receipt: ReceiptDto) {
+    try {
+        shareReceiptImageOrThrow(context, receipt)
+    } catch (_: Exception) {
+        runCatching { shareReceiptText(context, receipt) }
+    }
 }
