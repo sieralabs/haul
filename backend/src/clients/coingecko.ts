@@ -187,7 +187,12 @@ export class CoinGeckoClient {
 
   async topHolderConcentration(mint: string): Promise<number | null> {
     const payload = await this.request(`onchain/networks/solana/tokens/${encodeURIComponent(mint)}/top_holders`, 6 * 60 * 60 * 1000);
-    const rows = isRecord(payload) && Array.isArray(payload.data) ? payload.data : [];
+    const payloadData = isRecord(payload) ? payload.data : null;
+    const rows = Array.isArray(payloadData)
+      ? payloadData
+      : isRecord(payloadData) && isRecord(payloadData.attributes) && Array.isArray(payloadData.attributes.holders)
+        ? payloadData.attributes.holders
+        : [];
     let top = 0;
     let total = 0;
     for (const row of rows.slice(0, 40)) {
