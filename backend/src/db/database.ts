@@ -155,10 +155,16 @@ export class HaulDatabase {
   }
 
   saveInventorySnapshot(walletAddress: string, network: Network, payload: unknown): void {
+    const serialized = JSON.stringify(payload);
+    if (Buffer.byteLength(serialized, 'utf8') > 256 * 1024) return;
     const tx = this.db.transaction(() => {
       this.db.prepare('DELETE FROM inventory_snapshots WHERE wallet_address = ? AND network = ?').run(walletAddress, network);
       this.db.prepare('INSERT INTO inventory_snapshots(wallet_address, network, payload_json) VALUES (?, ?, ?)')
-        .run(walletAddress, network, JSON.stringify(payload));
+        .run(walletAddress, network, serialized);
+      this.db.prepare(`
+        DELETE FROM inventory_snapshots
+        WHERE id NOT IN (SELECT id FROM inventory_snapshots ORDER BY id DESC LIMIT 100)
+      `).run();
     });
     tx();
   }

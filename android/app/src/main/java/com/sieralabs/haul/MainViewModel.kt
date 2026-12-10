@@ -55,7 +55,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val scheduledReceiptRecoveries = mutableSetOf<String>()
     private val recoveryBackoffAttempts = mutableMapOf<String, Int>()
     private var preparationGeneration = 0L
-    private var activeActionCount = 0
+    private val activeActionCounts = mutableMapOf<Long, Int>()
 
     private val _uiState = MutableStateFlow(HaulUiState())
     val uiState: StateFlow<HaulUiState> = _uiState.asStateFlow()
@@ -372,8 +372,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
-                receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
                 if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
+                receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -412,8 +412,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
-                receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
                 if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
+                receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -529,7 +529,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun performAction(generation: Long? = null, key: String? = null, action: suspend () -> String?) {
         fun appliesToCurrentScope() = generation == null || key == null || isCurrentScope(generation, key)
-        activeActionCount += 1
+        val actionGeneration = generation ?: scopeGeneration
+        activeActionCounts[actionGeneration] = (activeActionCounts[actionGeneration] ?: 0) + 1
         _uiState.update { it.copy(isActionLoading = true, message = null, error = null) }
         try {
             val message = action()
@@ -546,8 +547,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } finally {
-            activeActionCount = (activeActionCount - 1).coerceAtLeast(0)
-            if (appliesToCurrentScope() && activeActionCount == 0) _uiState.update { it.copy(isActionLoading = false) }
+            val remaining = ((activeActionCounts[actionGeneration] ?: 1) - 1).coerceAtLeast(0)
+            if (remaining == 0) activeActionCounts.remove(actionGeneration) else activeActionCounts[actionGeneration] = remaining
+            if (appliesToCurrentScope() && (activeActionCounts[scopeGeneration] ?: 0) == 0) _uiState.update { it.copy(isActionLoading = false) }
         }
     }
 
