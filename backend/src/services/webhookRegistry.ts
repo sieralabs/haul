@@ -24,7 +24,7 @@ export class HeliusWebhookRegistry {
 
   subscribe(walletAddress: string, network: Network): { subscribed: boolean; registration: 'enabled' | 'disabled' } {
     this.db.subscribeWebhookWallet(walletAddress, network);
-    if (this.enabled) void this.sync(network).catch(() => undefined);
+    if (this.enabled) void this.sync(network).catch((error) => console.error('Helius webhook sync failed', error));
     return { subscribed: true, registration: this.enabled ? 'enabled' : 'disabled' };
   }
 
@@ -64,7 +64,7 @@ export class HeliusWebhookRegistry {
   private payload(network: Network, addresses: string[]): Record<string, unknown> {
     return {
       webhookURL: this.webhookUrl(network),
-      transactionTypes: [],
+      transactionTypes: ['TRANSFER'],
       accountAddresses: addresses,
       webhookType: network === 'devnet' ? 'enhancedDevnet' : 'enhanced',
       authHeader: this.config.HELIUS_WEBHOOK_AUTH_HEADER,
