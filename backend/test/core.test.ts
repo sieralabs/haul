@@ -4,6 +4,7 @@ import { decodeTokenAccountData } from '../src/services/solana.js';
 import { HaulDatabase } from '../src/db/database.js';
 import { extractInboundEvents } from '../src/clients/helius.js';
 import { ActionService } from '../src/services/actions.js';
+import { attributeRewardAcrossEpochs, extractMarketChartPrices, priceAtOrBefore, SKR_EPOCH_SECONDS } from '../src/services/skrAttribution.js';
 
 function tokenAccountBuffer(owner: PublicKey, mint: PublicKey, amount: bigint, closeAuthority?: PublicKey): Buffer {
   const data = Buffer.alloc(165);
@@ -234,3 +235,51 @@ describe('receipt reconciliation terminal states', () => {
     db.close();
   });
 });
+
+describe('SKR epoch attribution', () => {
+  it('allocates exact yield across bounded 48-hour epochs and uses dated prices', () => {
+    const startUnix = 1_800_000_000 - (1_800_000_000 % SKR_EPOCH_SECONDS);
+    const endUnix = startUnix + SKR_EPOCH_SECONDS * 2;
+    const result = attributeRewardAcrossEpochs({
+      startUnix,
+      endUnix,
+      totalRewardSkr: 10,
+      prices: [
+        { unix: startUnix, priceUsd: 0.01 },
+        { unix: startUnix + SKR_EPOCH_SECONDS, priceUsd: 0.02 },
+        { unix: startUnix + SKR_EPOCH_SECONDS * 2, priceUsd: 0.03 },
+      ],
+    });
+    expect(result.epochs).toHaveLength(2);
+    expect(result.epochs[0].rewardSkr).toBeCloseTo(5);
+    expect(result.epochs[1].rewardSkr).toBeCloseTo(5);
+    expect(result.epochs[0].usdValue).toBeCloseTo(0.1);
+    expect(result.epochs[1].usdValue).toBeCloseTo(0.15);
+    expect(result.truncatedEpochs).toBe(false);
+  });
+
+  it('parses CoinGecko market chart rows and picks prices at or before epoch end', () => {
+    const prices = extractMarketChartPrices({ prices: [[1_800_000_000_000, 0.01], [1_800_100_000_000, 0.02]] });
+    expect(prices).toHaveLength(2);
+    expect(priceAtOrBefore(prices, 1_800_050_000)).toBe(0.01);
+    expect(priceAtOrBefore(prices, 1_800_100_000)).toBe(0.02);
+    expect(priceAtOrBefore(prices, 1_799_000_000)).toBeNull();
+  });
+});
+
+  it('merges per-position rows into one wallet-level epoch ledger', async () => {
+    const { mergeEpochAttributions } = await import('../src/services/skrAttribution.js');
+    const row = {
+      epoch: 1,
+      startAt: '2026-01-01T00:00:00.000Z',
+      endAt: '2026-01-03T00:00:00.000Z',
+      secondsActive: 100,
+      rewardSkr: 2,
+      priceUsd: 0.01,
+      usdValue: 0.02,
+    };
+    const merged = mergeEpochAttributions([row, { ...row, rewardSkr: 3, usdValue: 0.03 }]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].rewardSkr).toBe(5);
+    expect(merged[0].usdValue).toBeCloseTo(0.05);
+  });
