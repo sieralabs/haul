@@ -11,6 +11,11 @@ import type { SkrService } from '../services/skr.js';
 import { networkSchema, solanaAddressSchema } from '../util/validation.js';
 
 const mintListSchema = z.array(solanaAddressSchema).min(1).max(100);
+const booleanQuerySchema = z.preprocess((value) => {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+}, z.boolean());
 
 export function registerInventoryRoutes(app: FastifyInstance, deps: {
   inventory: InventoryService;
@@ -25,7 +30,7 @@ export function registerInventoryRoutes(app: FastifyInstance, deps: {
 
   app.get('/v1/inventory/:address', async (request) => {
     const params = z.object({ address: solanaAddressSchema }).parse(request.params);
-    const query = z.object({ network: networkSchema.default('mainnet'), watch: z.coerce.boolean().default(false) }).parse(request.query);
+    const query = z.object({ network: networkSchema.default('mainnet'), watch: booleanQuerySchema.default(false) }).parse(request.query);
     const result = await inventory.inventory(params.address, query.network, query.watch);
     return optionalMatchingSession(request, params.address, query.network) ? result : hideWalletOnlyInventoryState(result);
   });

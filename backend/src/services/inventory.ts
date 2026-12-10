@@ -44,7 +44,7 @@ export class InventoryService {
   async sgtMints(owner: string, failOpen = true): Promise<Set<string>> {
     try {
       const rpc = createSolanaRpc(this.config.SOLANA_RPC_URL);
-      const tokens = await getSeekerGenesisTokens(rpc, address(owner));
+      const tokens = await getSeekerGenesisTokens(rpc, address(owner), { abortSignal: AbortSignal.timeout(this.config.API_TIMEOUT_MS) });
       return new Set(tokens.map((token) => String(token.mint)));
     } catch (error) {
       if (!failOpen) throw error;

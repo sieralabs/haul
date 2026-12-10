@@ -71,6 +71,9 @@ export class SiwsService {
     }
     const signature = decodeBase64(input.signatureBase64, 'signatureBase64');
     const publicKey = bs58.decode(input.walletAddress);
+    if (signature.length !== 64 || publicKey.length !== 32) {
+      throw new HttpError(401, 'INVALID_SIGNATURE', 'SIWS signature or wallet key has an invalid length');
+    }
     const valid = nacl.sign.detached.verify(new TextEncoder().encode(signedMessage), signature, publicKey);
     if (!valid) throw new HttpError(401, 'INVALID_SIGNATURE', 'SIWS signature verification failed');
     const sessionToken = randomBytes(32).toString('base64url');

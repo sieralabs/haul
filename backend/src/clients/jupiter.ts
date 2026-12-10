@@ -25,7 +25,9 @@ export class JupiterClient {
     const timeout = setTimeout(() => controller.abort(), this.config.API_TIMEOUT_MS);
     try {
       const response = await fetch(url, { ...init, signal: controller.signal, headers: { accept: 'application/json', ...(init?.headers ?? {}) } });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        throw new HttpError(response.status === 429 ? 429 : 502, 'JUPITER_UPSTREAM_ERROR', `Jupiter request failed with status ${response.status}`);
+      }
       return await response.json();
     } finally {
       clearTimeout(timeout);

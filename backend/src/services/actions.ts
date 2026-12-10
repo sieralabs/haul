@@ -91,6 +91,7 @@ export class ActionService {
   }
 
   async prepareSell(owner: string, mint: string, amountRaw: string, network: Network, sourceTokenAccount: string) {
+    if (network !== 'mainnet') throw new HttpError(409, 'SELL_NETWORK_UNSUPPORTED', 'Jupiter sell preparation is mainnet-only');
     const accounts = await this.solana.tokenAccounts(owner, network);
     const source = accounts.find((account) => account.tokenAccount === sourceTokenAccount);
     if (!source) throw new HttpError(404, 'TOKEN_ACCOUNT_NOT_FOUND', 'source token account is not owned by this wallet');
@@ -129,24 +130,29 @@ export class ActionService {
     if (!currentBinding || currentBinding.walletAddress !== input.owner || currentBinding.network !== input.network) {
       throw new HttpError(409, 'RECEIPT_IDENTITY_CONFLICT', 'submission binding changed before the receipt could be recorded');
     }
-    if (!submitted.authoritative && chain.status === 'pending') {
+    if (!currentBinding.authoritative && chain.status === 'pending') {
       throw new HttpError(409, 'RECEIPT_SUBMISSION_PENDING', 'transaction submission is not authoritative and no chain transaction is visible yet');
     }
     if (chain.status !== 'pending') this.db.markSubmittedTransactionAuthoritative(input.signature, input.owner, input.network);
+    const terminal = chain.status !== 'pending';
     this.db.insertReceiptIfAbsent({
       signature: input.signature,
       walletAddress: input.owner,
       network: input.network,
       action: input.action,
-      feeLamports: null,
+      feeLamports: terminal ? chain.feeLamports ?? null : null,
       grossReclaimLamports: input.grossReclaimLamports ?? null,
-      confirmedNetLamports: null,
-      accountsClosed: input.accountsClosed,
+      confirmedNetLamports: terminal ? chain.confirmedNetLamports ?? null : null,
+      accountsClosed: chain.status === 'confirmed'
+        ? input.action === 'burn-close' ? chain.closedTokenAccounts ?? [] : []
+        : chain.status === 'failed' ? [] : input.accountsClosed,
       retainedHoldings: input.retainedHoldings,
-      status: 'pending',
-      confirmedAt: null,
+      status: chain.status,
+      confirmedAt: terminal ? new Date().toISOString() : null,
     });
-    return this.refreshReceipt(input.signature);
+    const stored = this.db.getReceipt(input.signature);
+    if (!stored) throw new HttpError(500, 'RECEIPT_INSERT_FAILED', 'receipt could not be recorded');
+    return stored;
   }
 
   getReceipt(signature: string): ReceiptRecord | null {
@@ -160,10 +166,13 @@ export class ActionService {
     const network = current.network;
     if (current.status === 'confirmed' || current.status === 'failed') return current;
     const chain = await this.solana.reconcileReceipt(signature, owner, network);
-    if (chain.status === 'pending' && current.status === 'expired') return current;
     const createdAtMs = Date.parse(current.createdAt);
     const expiredWithoutLanding = chain.status === 'pending' && Number.isFinite(createdAtMs) && Date.now() - createdAtMs > 10 * 60 * 1000;
-    if (chain.status === 'pending' && !expiredWithoutLanding) return current;
+    if (chain.status === 'pending' && !expiredWithoutLanding) {
+      const raced = this.db.getReceipt(signature);
+      if (!raced) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
+      return raced;
+    }
     const latest = this.db.getReceipt(signature);
     if (!latest) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
     if (latest.status === 'confirmed' || latest.status === 'failed') return latest;

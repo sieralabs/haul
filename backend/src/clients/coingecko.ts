@@ -30,6 +30,17 @@ function dataAttributes(payload: unknown): Record<string, unknown> {
   return isRecord(payload.attributes) ? payload.attributes : payload;
 }
 
+
+function authorityRenounced(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.toLowerCase();
+    if (normalized === 'no' || normalized === 'renounced' || normalized === 'true') return true;
+    if (normalized === 'yes' || normalized === 'active' || normalized === 'false') return false;
+  }
+  return null;
+}
+
 export interface TokenEnrichment {
   mint: string;
   name: string | null;
@@ -129,7 +140,10 @@ export class CoinGeckoClient {
     for (const group of chunk([...new Set(mints)], 50)) {
       if (group.length === 0) continue;
       const payload = await this.request(`onchain/networks/solana/tokens/multi/${group.map(encodeURIComponent).join(',')}?include=top_pools`, 6 * 60 * 60 * 1000);
-      const rows = isRecord(payload) && Array.isArray(payload.data) ? payload.data : [];
+      const payloadData = isRecord(payload) ? payload.data : null;
+    const rows = isRecord(payloadData) && isRecord(payloadData.attributes) && Array.isArray(payloadData.attributes.holders)
+      ? payloadData.attributes.holders
+      : Array.isArray(payloadData) ? payloadData : [];
       for (const row of rows) {
         if (!isRecord(row) || !isRecord(row.attributes)) continue;
         const attrs = row.attributes;
@@ -164,10 +178,10 @@ export class CoinGeckoClient {
       logoUrl: str(attrs.image_url) ?? str(attrs.logo_url),
       reserveUsd: num(attrs.total_reserve_in_usd) ?? num(attrs.reserve_in_usd),
       gtScore: num(attrs.gt_score),
-      mintAuthorityRenounced: bool(attrs.mint_authority_renounced),
-      freezeAuthorityRenounced: bool(attrs.freeze_authority_renounced),
+      mintAuthorityRenounced: bool(attrs.mint_authority_renounced) ?? authorityRenounced(attrs.mint_authority),
+      freezeAuthorityRenounced: bool(attrs.freeze_authority_renounced) ?? authorityRenounced(attrs.freeze_authority),
       honeypot: bool(attrs.is_honeypot) ?? bool(attrs.honeypot),
-      holders: num(attrs.holders) ?? num(attrs.holder_count),
+      holders: num(attrs.holders) ?? num(attrs.holder_count) ?? (isRecord(attrs.holders) ? num(attrs.holders.count) : null),
       priceUsd: num(attrs.price_usd),
     };
   }

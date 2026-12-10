@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val dialogs = SeekerConnectDialogState()
@@ -49,6 +51,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var authorizationJob: Job? = null
     private var scopeGeneration = 0L
     private val recoveringReceipts = mutableSetOf<String>()
+    private val receiptMutexes = mutableMapOf<String, Mutex>()
     private var preparationGeneration = 0L
 
     private val _uiState = MutableStateFlow(HaulUiState())
@@ -335,6 +338,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun receiptMutex(signature: String): Mutex = synchronized(receiptMutexes) {
+        receiptMutexes.getOrPut(signature) { Mutex() }
+    }
+
     fun executeBurnPlan(host: ComponentActivity) = host.lifecycleScope.launch {
         val state = _uiState.value
         val plan = state.burnPlan ?: return@launch
@@ -353,23 +360,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 retainedHoldings = state.inventory?.accounts?.filter { account -> plan.items.none { it.tokenAccount == account.tokenAccount } }?.map { it.mint } ?: emptyList(),
                 grossReclaimLamports = plan.grossReclaimLamports,
             )
-            repository.savePendingRecovery(request, signed.transactionBase64)
-            receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
-            if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
-            val receipt = receiptPipeline.recordReceiptWithRetry(request)
-            val reconciled = receiptPipeline.reconcileReceipt(receipt)
-            if (reconciled.status != "pending" && reconciled.status != "expired") {
-                repository.clearPendingRecovery(signature)
-            }
-            if (isCurrentScope(generation, key)) {
-                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
-                refreshInventory().join()
-            }
-            when (reconciled.status) {
-                "confirmed" -> "Cleanup confirmed: $signature"
-                "failed" -> "Cleanup transaction failed on-chain: $signature"
-                "expired" -> "Cleanup submission needs reconciliation: $signature"
-                else -> "Cleanup submitted; confirmation pending: $signature"
+            receiptMutex(signature).withLock {
+                repository.savePendingRecovery(request, signed.transactionBase64)
+                receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
+                if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature) }
+                val receipt = receiptPipeline.recordReceiptWithRetry(request)
+                val reconciled = receiptPipeline.reconcileReceipt(receipt)
+                if (reconciled.status != "pending" && reconciled.status != "expired") {
+                    repository.clearPendingRecovery(signature)
+                }
+                if (isCurrentScope(generation, key)) {
+                    _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    refreshInventory().join()
+                }
+                when (reconciled.status) {
+                    "confirmed" -> "Cleanup confirmed: $signature"
+                    "failed" -> "Cleanup transaction failed on-chain: $signature"
+                    "expired" -> "Cleanup submission needs reconciliation: $signature"
+                    else -> "Cleanup submitted; confirmation pending: $signature"
+                }
             }
         }
     }
@@ -391,23 +400,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 accountsClosed = emptyList(),
                 retainedHoldings = listOf(preparation.quote.inputMint),
             )
-            repository.savePendingRecovery(request, signed.transactionBase64)
-            receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
-            if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
-            val receipt = receiptPipeline.recordReceiptWithRetry(request)
-            val reconciled = receiptPipeline.reconcileReceipt(receipt)
-            if (reconciled.status != "pending" && reconciled.status != "expired") {
-                repository.clearPendingRecovery(signature)
-            }
-            if (isCurrentScope(generation, key)) {
-                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
-                refreshInventory().join()
-            }
-            when (reconciled.status) {
-                "confirmed" -> "Sell confirmed: $signature"
-                "failed" -> "Sell transaction failed on-chain: $signature"
-                "expired" -> "Sell submission needs reconciliation: $signature"
-                else -> "Sell submitted; confirmation pending: $signature"
+            receiptMutex(signature).withLock {
+                repository.savePendingRecovery(request, signed.transactionBase64)
+                receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
+                if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature) }
+                val receipt = receiptPipeline.recordReceiptWithRetry(request)
+                val reconciled = receiptPipeline.reconcileReceipt(receipt)
+                if (reconciled.status != "pending" && reconciled.status != "expired") {
+                    repository.clearPendingRecovery(signature)
+                }
+                if (isCurrentScope(generation, key)) {
+                    _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    refreshInventory().join()
+                }
+                when (reconciled.status) {
+                    "confirmed" -> "Sell confirmed: $signature"
+                    "failed" -> "Sell transaction failed on-chain: $signature"
+                    "expired" -> "Sell submission needs reconciliation: $signature"
+                    else -> "Sell submitted; confirmation pending: $signature"
+                }
             }
         }
     }
@@ -458,17 +469,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun recoverPendingReceipt(request: ReceiptRequest) {
         if (!recoveringReceipts.add(request.signature)) return
         try {
-            repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
-                runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
-            }
-            val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull() ?: return
-            val reconciled = receiptPipeline.reconcileReceipt(receipt)
-            if (reconciled.status != "pending" && reconciled.status != "expired") {
-                repository.clearPendingRecovery(request.signature)
-            }
-            val state = _uiState.value
-            if (state.connectedAddress == request.owner && state.network == request.network && state.burnPlan == null && state.sellPreparation == null) {
-                _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
+            receiptMutex(request.signature).withLock {
+                repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
+                    runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
+                }
+                val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull()
+                if (receipt != null) {
+                    val reconciled = receiptPipeline.reconcileReceipt(receipt)
+                    if (reconciled.status != "pending" && reconciled.status != "expired") {
+                        repository.clearPendingRecovery(request.signature)
+                    }
+                    val state = _uiState.value
+                    if (state.connectedAddress == request.owner && state.network == request.network && state.burnPlan == null && state.sellPreparation == null) {
+                        _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
+                    }
+                }
             }
         } finally {
             recoveringReceipts.remove(request.signature)

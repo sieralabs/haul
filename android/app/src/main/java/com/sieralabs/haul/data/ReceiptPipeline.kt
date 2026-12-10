@@ -1,5 +1,6 @@
 package com.sieralabs.haul.data
 
+import com.sieralabs.haul.data.api.ApiException
 import com.sieralabs.haul.data.api.ReceiptDto
 import com.sieralabs.haul.data.api.ReceiptRequest
 import java.io.IOException
@@ -17,6 +18,7 @@ class ReceiptPipeline(private val repository: HaulRepository) {
             try {
                 return repository.recordReceipt(request)
             } catch (error: Exception) {
+                if (error is ApiException && error.code in setOf("SIWS_REQUIRED", "SESSION_WALLET_MISMATCH", "SESSION_NETWORK_MISMATCH")) throw error
                 lastError = error
                 if (attempt < 2) delay(1_000L * (attempt + 1))
             }

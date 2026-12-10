@@ -55,7 +55,9 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   }
 
   app.addHook('onRequest', async (request) => {
-    const path = request.url.split('?')[0];
+    const rawPath = request.url.split('?')[0];
+    let path = rawPath;
+    try { path = decodeURIComponent(rawPath); } catch { path = rawPath; }
     const ip = request.ip || 'unknown';
     let limit: number | null = null;
     if (path === '/v1/prices') limit = 30;

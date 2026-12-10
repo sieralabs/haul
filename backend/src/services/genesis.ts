@@ -7,7 +7,7 @@ export class GenesisService {
 
   async lane(owner: string) {
     const rpc = createSolanaRpc(this.config.SOLANA_RPC_URL);
-    const tokens = await getSeekerGenesisTokens(rpc, address(owner));
+    const tokens = await getSeekerGenesisTokens(rpc, address(owner), { abortSignal: AbortSignal.timeout(this.config.API_TIMEOUT_MS) });
     return {
       walletAddress: owner,
       verified: tokens.length > 0,

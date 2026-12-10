@@ -100,9 +100,8 @@ export function registerActionRoutes(app: FastifyInstance, deps: {
           db.markSubmittedTransactionAuthoritative(expectedSignature, body.owner, body.network);
           return { signature: expectedSignature, network: body.network };
         }
-        if (transactionVisible === false) {
-          db.clearProvisionalSubmittedTransaction(expectedSignature, body.owner, body.network);
-        }
+        // A negative visibility check is not proof that an ambiguous send cannot land later.
+        // Keep the provisional binding so receipt recovery can recognize the transaction if it appears.
         throw error;
       }
       if (signature !== expectedSignature) {

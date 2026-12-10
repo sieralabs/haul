@@ -5,6 +5,7 @@ import {
   ParsedAccountData,
   PublicKey,
   Transaction,
+  VersionedTransaction,
 } from '@solana/web3.js';
 import {
   createBurnCheckedInstruction,
@@ -94,12 +95,26 @@ function readCompactU16(raw: Buffer, offset: number): { value: number; offset: n
   return { value, offset: position };
 }
 
+
+function abortableFetch(timeoutMs: number): typeof fetch {
+  return async (input, init) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
+
 export class SolanaService {
   constructor(private config: AppConfig, private helius: HeliusClient) {}
 
   connection(network: Network): Connection {
     return new Connection(network === 'devnet' ? this.config.SOLANA_DEVNET_RPC_URL : this.helius.rpcUrl(network), {
       commitment: 'confirmed',
+      fetch: abortableFetch(this.config.API_TIMEOUT_MS),
       confirmTransactionInitialTimeout: this.config.API_TIMEOUT_MS,
     });
   }
@@ -212,10 +227,15 @@ export class SolanaService {
     transaction.recentBlockhash = latest.blockhash;
     transaction.feePayer = ownerKey;
     const feeCalculator = await connection.getFeeForMessage(transaction.compileMessage(), 'confirmed');
-    const fee = feeCalculator.value ?? 5_000 * input.accounts.length;
+    if (feeCalculator.value === null) throw new HttpError(503, 'FEE_QUOTE_UNAVAILABLE', 'RPC could not quote the transaction fee; retry preparation');
+    const fee = feeCalculator.value;
     const serialized = transaction.serialize({ requireAllSignatures: false, verifySignatures: false });
     if (serialized.length > 1232) throw new HttpError(400, 'BATCH_TOO_LARGE', 'selected instructions exceed the legacy transaction size limit');
-    const simulation = await connection.simulateTransaction(transaction, undefined, true);
+    const simulation = await connection.simulateTransaction(VersionedTransaction.deserialize(serialized), {
+      commitment: input.commitment ?? 'confirmed',
+      replaceRecentBlockhash: false,
+      sigVerify: false,
+    });
     const simulationError = simulation.value.err ? JSON.stringify(simulation.value.err) : null;
     return {
       owner: input.owner,
@@ -299,6 +319,7 @@ export class SolanaService {
     if (index < 0 || index >= requiredSignatures) {
       throw new HttpError(409, 'RECEIPT_OWNER_NOT_SIGNER', 'the claimed wallet is not a signer of this transaction');
     }
+    if (!tx.meta) return { status: 'pending' as const };
     const pre = tx.meta?.preBalances?.[index] ?? null;
     const post = tx.meta?.postBalances?.[index] ?? null;
     const net = pre !== null && post !== null ? post - pre : null;

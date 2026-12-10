@@ -41,7 +41,7 @@ import com.sieralabs.haul.ui.theme.TextMuted
 import com.sieralabs.haul.ui.theme.TextPrimary
 import com.sieralabs.haul.ui.theme.TextSecondary
 
-fun formatSol(lamports: Long): String = "%.6f".format(lamports / 1_000_000_000.0).trimEnd('0').trimEnd('.')
+fun formatSol(lamports: Long): String = "%.9f".format(lamports / 1_000_000_000.0).trimEnd('0').trimEnd('.')
 fun formatUsd(value: Double?): String = value?.let {
     when {
         it >= 1_000_000 -> "$" + "%.2fM".format(it / 1_000_000)

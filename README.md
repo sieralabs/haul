@@ -32,7 +32,7 @@ scripts/       APK secret-scan verification
 
 ## Backend setup
 
-Requirements: Node.js 22+ and npm.
+Requirements: Node.js 24+ and npm.
 
 ```bash
 cp backend/.env.example backend/.env
