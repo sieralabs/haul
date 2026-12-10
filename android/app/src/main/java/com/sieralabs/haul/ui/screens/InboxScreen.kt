@@ -283,7 +283,8 @@ private fun InboxTokenCard(
 ) {
     val hasBalance = token.balanceRaw != "0"
     val sellEnabled = !watchOnly && !actionLoading && hasBalance && network == "mainnet" && token.isAssociatedTokenAccount && routeAllowsAction(token)
-    val burnEnabled = !watchOnly && !actionLoading && !token.excluded && token.state == "initialized"
+    val burnEligible = !token.excluded && token.state == "initialized"
+    val burnEnabled = !watchOnly && !actionLoading && burnEligible
     PremiumCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Checkbox(
@@ -327,7 +328,15 @@ private fun InboxTokenCard(
         } else if (hasBalance && network == "mainnet" && token.jupiterRoute.status == "not_queried") {
             Text("Quote deferred; Sell will request a fresh exact-size Jupiter quote.", color = Sky400, style = MaterialTheme.typography.bodySmall)
         } else if (hasBalance && network == "mainnet" && !token.jupiterRoute.available) {
-            Text("No liquid market for this exact size. Sell is unavailable, but Burn + Reclaim remains available after explicit destructive review.", color = Coral400, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (burnEligible) {
+                    "Jupiter route unavailable for this exact size. Sell is unavailable, but Burn + Reclaim remains available after explicit destructive review."
+                } else {
+                    "Jupiter route unavailable for this exact size. Sell is unavailable; Burn + Reclaim is not available for this protected or ineligible account."
+                },
+                color = Coral400,
+                style = MaterialTheme.typography.bodySmall,
+            )
         } else if (hasBalance && network != "mainnet") {
             Text("Devnet token. Jupiter sell is mainnet-only; empty-account cleanup remains testable.", color = Sky400, style = MaterialTheme.typography.bodySmall)
         }
