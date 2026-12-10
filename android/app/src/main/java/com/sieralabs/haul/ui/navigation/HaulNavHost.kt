@@ -78,6 +78,7 @@ fun HaulNavHost(
     onKeep: (String, Boolean) -> Unit,
     onPrepareBurn: (List<String>, Boolean) -> Unit,
     onPrepareSell: (String) -> Unit,
+    onClearReviewPlans: () -> Unit,
     onSignBurn: () -> Unit,
     onSignSell: () -> Unit,
     onNetworkChange: (String) -> Unit,
@@ -167,7 +168,12 @@ fun HaulNavHost(
                     var actionConsumed by remember(tokenAccount, action, originOwner, originNetwork) { mutableStateOf(false) }
                     LaunchedEffect(tokenAccount, action, originOwner, originNetwork, state.connectedAddress, state.network, state.inventory, state.isSessionVerified) {
                         val scopeMatches = originOwner == null || (originOwner == state.connectedAddress && originNetwork == state.network)
-                        if (!actionConsumed && scopeMatches && tokenAccount != "selection" && state.connectedAddress != null && state.isSessionVerified) {
+                        if (tokenAccount != "selection" && state.inventory != null && (!scopeMatches || state.inventory?.accounts?.none { it.tokenAccount == tokenAccount } == true)) {
+                            if (!actionConsumed) {
+                                actionConsumed = true
+                                onClearReviewPlans()
+                            }
+                        } else if (!actionConsumed && scopeMatches && tokenAccount != "selection" && state.connectedAddress != null && state.isSessionVerified) {
                             val token = state.inventory?.accounts?.firstOrNull { it.tokenAccount == tokenAccount }
                             if (token != null) {
                                 actionConsumed = true
@@ -179,8 +185,12 @@ fun HaulNavHost(
                             }
                         }
                     }
+                    val displayState = if (tokenAccount == "selection") state else state.copy(
+                        burnPlan = state.burnPlan?.takeIf { action == "burn" && it.items.any { item -> item.tokenAccount == tokenAccount } },
+                        sellPreparation = state.sellPreparation?.takeIf { action == "sell" && it.sourceTokenAccount == tokenAccount },
+                    )
                     ReviewScreen(
-                        state = state,
+                        state = displayState,
                         onSignBurn = onSignBurn,
                         onSignSell = onSignSell,
                         onBack = { navController.popBackStack() },

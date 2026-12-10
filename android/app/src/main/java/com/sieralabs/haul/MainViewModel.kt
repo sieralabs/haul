@@ -69,6 +69,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var authorizationJob: Job? = null
     private var scopeGeneration = 0L
     private val recoveringReceipts = mutableSetOf<String>()
+    private var preparationGeneration = 0L
 
     private val _uiState = MutableStateFlow(HaulUiState())
     val uiState: StateFlow<HaulUiState> = _uiState.asStateFlow()
@@ -313,10 +314,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val generation = scopeGeneration
         val key = scopeKey()
+        val preparation = ++preparationGeneration
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction(generation, key) {
             val plan = repository.prepareBurnClose(owner, state.network, tokenAccounts, allowNonZeroBurn)
-            if (!isCurrentScope(generation, key)) return@performAction null
+            if (!isCurrentScope(generation, key) || preparation != preparationGeneration) return@performAction null
             _uiState.update { it.copy(burnPlan = plan, sellPreparation = null) }
             "Review the exact fee and expected net SOL before signing"
         }
@@ -343,10 +345,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val generation = scopeGeneration
         val key = scopeKey()
+        val preparationGenerationAtStart = ++preparationGeneration
         _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receipt = null) }
         performAction(generation, key) {
             val preparation = repository.prepareSell(owner, state.network, token.mint, token.balanceRaw, token.tokenAccount)
-            if (!isCurrentScope(generation, key)) return@performAction null
+            if (!isCurrentScope(generation, key) || preparationGenerationAtStart != preparationGeneration) return@performAction null
             _uiState.update { it.copy(sellPreparation = preparation, burnPlan = null) }
             "Review the Jupiter quote and minimum received before signing"
         }
@@ -446,6 +449,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             null
         }
     }
+
+    fun clearReviewPlans() = _uiState.update { it.copy(burnPlan = null, sellPreparation = null) }
 
     fun clearReceipt() = _uiState.update { it.copy(receipt = null) }
 

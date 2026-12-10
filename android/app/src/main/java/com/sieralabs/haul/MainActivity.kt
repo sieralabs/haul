@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
                     onKeep = { mint, pinned -> viewModel.keep(mint, pinned) },
                     onPrepareBurn = { accounts, allowBurn -> viewModel.prepareBurnClose(accounts, allowBurn) },
                     onPrepareSell = { tokenAccount -> viewModel.prepareSell(tokenAccount) },
+                    onClearReviewPlans = { viewModel.clearReviewPlans() },
                     onSignBurn = { viewModel.executeBurnPlan(this) },
                     onSignSell = { viewModel.executeSell(this) },
                     onNetworkChange = { viewModel.setNetwork(it) },
