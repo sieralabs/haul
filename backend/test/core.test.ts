@@ -58,6 +58,29 @@ describe('inbound event ledger', () => {
     expect(db.listInboundEvents(wallet)).toHaveLength(1);
     db.close();
   });
+
+  it('bounds retained inbound history per wallet', () => {
+    const db = new HaulDatabase(':memory:');
+    const wallet = Keypair.generate().publicKey.toBase58();
+    for (let index = 0; index < 205; index += 1) {
+      db.upsertInboundEvent({
+        walletAddress: wallet,
+        signature: `sig-${index}`,
+        instructionIndex: 0,
+        tokenAccount: `account-${index}`,
+        mint: 'mint',
+        amountRaw: '10',
+        decimals: 6,
+        programId: 'program',
+        source: 'test',
+        blockTime: index,
+        ingestionSource: 'helius-enhanced',
+      });
+    }
+    expect(db.listInboundEvents(wallet, 300)).toHaveLength(200);
+    expect(db.listInboundEvents(wallet, 1)[0].signature).toBe('sig-204');
+    db.close();
+  });
 });
 
 describe('Helius inbound extraction', () => {

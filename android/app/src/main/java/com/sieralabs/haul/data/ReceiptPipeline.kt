@@ -7,9 +7,18 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 
 class ReceiptPipeline(private val repository: HaulRepository) {
-    suspend fun submitSignedTransaction(owner: String, network: String, signedTransactionBase64: String, expectedSignature: String) {
-        val submitted = repository.submitTransaction(owner, network, signedTransactionBase64)
+    suspend fun submitSignedTransaction(owner: String, network: String, signedTransactionBase64: String, expectedSignature: String): Boolean {
+        val submitted = try {
+            repository.submitTransaction(owner, network, signedTransactionBase64)
+        } catch (error: Exception) {
+            if (error is ApiException && error.code == "SUBMIT_SIMULATION_FAILED") {
+                repository.clearPendingRecovery(expectedSignature)
+                return false
+            }
+            throw error
+        }
         if (submitted != expectedSignature) throw IOException("submitted signature did not match the wallet-signed transaction")
+        return true
     }
 
     suspend fun recordReceiptWithRetry(request: ReceiptRequest): ReceiptDto {

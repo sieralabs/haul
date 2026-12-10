@@ -373,7 +373,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
                 if (isCurrentScope(generation, key)) _uiState.update { it.copy(burnPlan = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
-                receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
+                val submissionAccepted = receiptPipeline.submitSignedTransaction(owner, plan.network, signed.transactionBase64, signature)
+                if (!submissionAccepted) throw IOException("Transaction expired before its first broadcast. Prepare and sign a fresh cleanup transaction.")
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -413,7 +414,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             receiptMutex(signature).withLock {
                 repository.savePendingRecovery(request, signed.transactionBase64)
                 if (isCurrentScope(generation, key)) _uiState.update { it.copy(sellPreparation = null, pendingReceiptSignature = signature, receiptReviewSignature = signature) }
-                receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
+                val submissionAccepted = receiptPipeline.submitSignedTransaction(owner, state.network, signed.transactionBase64, signature)
+                if (!submissionAccepted) throw IOException("Transaction expired before its first broadcast. Prepare and sign a fresh sell transaction.")
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
@@ -492,10 +494,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!recoveringReceipts.add(request.signature)) return
         try {
             receiptMutex(request.signature).withLock {
-                repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
-                    runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
+                val submissionAccepted = repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
+                    runCatching { receiptPipeline.submitSignedTransaction(request.owner, request.network, signedTransaction, request.signature) }.getOrDefault(true)
+                } != false
+                val receipt = if (submissionAccepted) runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull() else null
+                if (!submissionAccepted) {
+                    val state = _uiState.value
+                    if (state.connectedAddress == request.owner && state.network == request.network) {
+                        _uiState.update { it.copy(error = "Transaction expired before its first broadcast. Prepare and sign a fresh transaction.") }
+                    }
                 }
-                val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull()
                 if (receipt != null) {
                     val reconciled = receiptPipeline.reconcileReceipt(receipt)
                     if (reconciled.status != "pending" && reconciled.status != "expired") {

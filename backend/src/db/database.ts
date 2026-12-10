@@ -105,33 +105,47 @@ export class HaulDatabase {
   }
 
   upsertInboundEvent(event: Omit<InboundEvent, 'createdAt'>): void {
-    this.db.prepare(`
-      INSERT INTO inbound_events (
-        wallet_address, signature, instruction_index, token_account, mint, amount_raw,
-        decimals, program_id, source, block_time, ingestion_source
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(signature, instruction_index, token_account) DO UPDATE SET
-        wallet_address = excluded.wallet_address,
-        mint = excluded.mint,
-        amount_raw = excluded.amount_raw,
-        decimals = excluded.decimals,
-        program_id = excluded.program_id,
-        source = excluded.source,
-        block_time = excluded.block_time,
-        ingestion_source = excluded.ingestion_source
-    `).run(
-      event.walletAddress,
-      event.signature,
-      event.instructionIndex,
-      event.tokenAccount,
-      event.mint,
-      event.amountRaw,
-      event.decimals,
-      event.programId,
-      event.source,
-      event.blockTime,
-      event.ingestionSource,
-    );
+    const tx = this.db.transaction(() => {
+      this.db.prepare(`
+        INSERT INTO inbound_events (
+          wallet_address, signature, instruction_index, token_account, mint, amount_raw,
+          decimals, program_id, source, block_time, ingestion_source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(signature, instruction_index, token_account) DO UPDATE SET
+          wallet_address = excluded.wallet_address,
+          mint = excluded.mint,
+          amount_raw = excluded.amount_raw,
+          decimals = excluded.decimals,
+          program_id = excluded.program_id,
+          source = excluded.source,
+          block_time = excluded.block_time,
+          ingestion_source = excluded.ingestion_source
+      `).run(
+        event.walletAddress,
+        event.signature,
+        event.instructionIndex,
+        event.tokenAccount,
+        event.mint,
+        event.amountRaw,
+        event.decimals,
+        event.programId,
+        event.source,
+        event.blockTime,
+        event.ingestionSource,
+      );
+      this.db.prepare(`
+        DELETE FROM inbound_events
+        WHERE wallet_address = ? AND id NOT IN (
+          SELECT id FROM inbound_events WHERE wallet_address = ?
+          ORDER BY COALESCE(block_time, 0) DESC, id DESC LIMIT 200
+        )
+      `).run(event.walletAddress, event.walletAddress);
+      this.db.prepare(`
+        DELETE FROM inbound_events
+        WHERE id NOT IN (SELECT id FROM inbound_events ORDER BY id DESC LIMIT 5000)
+      `).run();
+    });
+    tx();
   }
 
   listInboundEvents(walletAddress: string, limit = 100): InboundEvent[] {

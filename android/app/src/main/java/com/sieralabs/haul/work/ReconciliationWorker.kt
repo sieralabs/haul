@@ -25,10 +25,10 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
         val receiptPipeline = ReceiptPipeline(repository)
         val network = repository.network.first()
         repository.pendingReceiptRequests.first().filter { it.network == network }.forEach { request ->
-            repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
-                runCatching { repository.submitTransaction(request.owner, request.network, signedTransaction) }
-            }
-            val receipt = runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull()
+            val submissionAccepted = repository.pendingSignedTransaction(request.signature)?.let { signedTransaction ->
+                runCatching { receiptPipeline.submitSignedTransaction(request.owner, request.network, signedTransaction, request.signature) }.getOrDefault(true)
+            } != false
+            val receipt = if (submissionAccepted) runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull() else null
             if (receipt != null) {
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 if (reconciled.status != "pending" && reconciled.status != "expired") {
