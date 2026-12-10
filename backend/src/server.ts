@@ -76,6 +76,8 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     if (!value || !Array.isArray(value.accounts)) return payload;
     const accounts: Array<Record<string, unknown>> = value.accounts.map((account) => {
       if (account.exclusionReason !== 'pinned by user') return { ...account, pinned: false };
+      if (account.nftLike === true) return { ...account, pinned: false, excluded: true, exclusionReason: 'NFT-like holding is excluded' };
+      if (account.state === 'frozen') return { ...account, pinned: false, excluded: true, exclusionReason: 'frozen account' };
       return { ...account, pinned: false, excluded: false, exclusionReason: null };
     });
     const reclaimableLamports = accounts
@@ -301,9 +303,10 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   app.get('/v1/receipts/:signature', async (request) => {
     const params = z.object({ signature: signatureSchema }).parse(request.params);
     z.object({ owner: solanaAddressSchema.optional(), network: networkSchema.default('mainnet').optional() }).parse(request.query);
-    const receipt = await actions.refreshReceipt(params.signature);
-    if (optionalMatchingSession(request, receipt.walletAddress, receipt.network)) return receipt;
-    return { ...receipt, retainedHoldings: [] };
+    const stored = actions.getReceipt(params.signature);
+    if (!stored) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
+    if (optionalMatchingSession(request, stored.walletAddress, stored.network)) return actions.refreshReceipt(params.signature);
+    return { ...stored, retainedHoldings: [] };
   });
 
   app.post('/v1/siws/nonce', async (request) => {
@@ -338,11 +341,16 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
     const payload = Array.isArray(request.body) ? request.body : [request.body];
     const signature = typeof payload[0] === 'object' && payload[0] !== null && 'signature' in payload[0] ? String(payload[0].signature) : 'unknown';
     const key = `helius:${signature}`;
-    const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(payload));
-    if (inserted.changes > 0) {
-      for (const event of extractWebhookInboundEvents(payload)) db.upsertInboundEvent(event);
-    }
-    reply.status(202).send({ accepted: true, duplicate: inserted.changes === 0 });
+    let duplicate = false;
+    const processWebhook = db.db.transaction(() => {
+      const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(payload));
+      duplicate = inserted.changes === 0;
+      if (!duplicate) {
+        for (const event of extractWebhookInboundEvents(payload)) db.upsertInboundEvent(event);
+      }
+    });
+    processWebhook();
+    reply.status(202).send({ accepted: true, duplicate });
   });
 
   return { config, db, server: app };

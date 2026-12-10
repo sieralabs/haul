@@ -77,6 +77,31 @@ describe('API safety boundaries', () => {
     expect(instance.db.pinsFor(wallet).has(mint)).toBe(true);
   });
 
+
+  it('keeps public receipt reads read-only and redacted', async () => {
+    instance = buildServer(config);
+    const signature = 'Rm7nzvhck6q5DFMpB5E5m8LQbDrLVc29Tnxm4SxBbfUrC7sdjTbKdN5GV1XWsh6DFGrcMeKBRNMLMRQ3ytcWiWW';
+    const wallet = '11111111111111111111111111111111';
+    instance.db.upsertReceipt({
+      signature,
+      walletAddress: wallet,
+      network: 'devnet',
+      action: 'burn-close',
+      feeLamports: null,
+      grossReclaimLamports: 1000,
+      confirmedNetLamports: null,
+      accountsClosed: [],
+      retainedHoldings: ['mint'],
+      status: 'pending',
+      confirmedAt: null,
+    });
+    const response = await instance.server.inject({ method: 'GET', url: `/v1/receipts/${signature}` });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().status).toBe('pending');
+    expect(response.json().retainedHoldings).toEqual([]);
+    expect(instance.db.getReceipt(signature)?.status).toBe('pending');
+  });
+
   it('rejects webhook ingestion when webhook auth is not configured', async () => {
     instance = buildServer(config);
     const response = await instance.server.inject({ method: 'POST', url: '/v1/webhooks/helius', payload: [] });

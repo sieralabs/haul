@@ -244,6 +244,26 @@ export class HaulDatabase {
     return tx();
   }
 
+  insertReceiptIfAbsent(receipt: Omit<ReceiptRecord, 'createdAt' | 'confirmedNetSol' | 'explorerUrl'> & { confirmedAt?: string | null }): boolean {
+    const result = this.db.prepare(`
+      INSERT OR IGNORE INTO receipts(signature, wallet_address, network, action, fee_lamports, gross_reclaim_lamports, confirmed_net_lamports, accounts_closed_json, retained_holdings_json, status, confirmed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      receipt.signature,
+      receipt.walletAddress,
+      receipt.network,
+      receipt.action,
+      receipt.feeLamports,
+      receipt.grossReclaimLamports,
+      receipt.confirmedNetLamports,
+      JSON.stringify(receipt.accountsClosed),
+      JSON.stringify(receipt.retainedHoldings),
+      receipt.status,
+      receipt.confirmedAt ?? null,
+    );
+    return result.changes === 1;
+  }
+
   upsertReceipt(receipt: Omit<ReceiptRecord, 'createdAt' | 'confirmedNetSol' | 'explorerUrl'> & { confirmedAt?: string | null }): void {
     this.db.prepare(`
       INSERT INTO receipts(signature, wallet_address, network, action, fee_lamports, gross_reclaim_lamports, confirmed_net_lamports, accounts_closed_json, retained_holdings_json, status, confirmed_at)

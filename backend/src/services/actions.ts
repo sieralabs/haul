@@ -125,7 +125,7 @@ export class ActionService {
     }
     if (existing) return this.refreshReceipt(input.signature);
     await this.solana.reconcileReceipt(input.signature, input.owner, input.network);
-    this.db.upsertReceipt({
+    this.db.insertReceiptIfAbsent({
       signature: input.signature,
       walletAddress: input.owner,
       network: input.network,
@@ -139,6 +139,10 @@ export class ActionService {
       confirmedAt: null,
     });
     return this.refreshReceipt(input.signature);
+  }
+
+  getReceipt(signature: string): ReceiptRecord | null {
+    return this.db.getReceipt(signature);
   }
 
   async refreshReceipt(signature: string): Promise<ReceiptRecord> {
