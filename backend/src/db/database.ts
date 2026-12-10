@@ -104,6 +104,16 @@ export class HaulDatabase {
     }
   }
 
+  insertWebhookEventIfAbsent(eventKey: string, payload: unknown): boolean {
+    const result = this.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)')
+      .run(eventKey, JSON.stringify(payload));
+    this.db.prepare(`
+      DELETE FROM webhook_events
+      WHERE rowid NOT IN (SELECT rowid FROM webhook_events ORDER BY rowid DESC LIMIT 10000)
+    `).run();
+    return result.changes === 1;
+  }
+
   upsertInboundEvent(event: Omit<InboundEvent, 'createdAt'>): void {
     const tx = this.db.transaction(() => {
       this.db.prepare(`

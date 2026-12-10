@@ -24,8 +24,8 @@ export function registerWebhookRoutes(app: FastifyInstance, config: AppConfig, d
       for (const tx of transactions) {
         const signature = typeof tx === 'object' && tx !== null && 'signature' in tx ? String(tx.signature) : createHash('sha256').update(JSON.stringify(tx)).digest('hex');
         const key = `helius:${signature}`;
-        const inserted = db.db.prepare('INSERT OR IGNORE INTO webhook_events(event_key, payload_json) VALUES (?, ?)').run(key, JSON.stringify(tx));
-        if (inserted.changes > 0) {
+        const inserted = db.insertWebhookEventIfAbsent(key, tx);
+        if (inserted) {
           duplicate = false;
           for (const event of extractWebhookInboundEvents([tx])) db.upsertInboundEvent(event);
         }
