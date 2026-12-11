@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -32,7 +32,7 @@ function safeResolveDocFile(relativePath: string): string | null {
   }
 }
 
-function sendDocFile(reply: FastifyReply, relativePath: string) {
+function sendDocFile(reply: FastifyReply, relativePath: string, request?: FastifyRequest) {
   const filePath = safeResolveDocFile(relativePath);
   if (!filePath) {
     return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'page or asset not found' } });
@@ -40,6 +40,26 @@ function sendDocFile(reply: FastifyReply, relativePath: string) {
   const ext = path.extname(filePath).toLowerCase();
   const ctype = CONTENT_TYPES[ext] ?? 'application/octet-stream';
   const body = fs.readFileSync(filePath);
+  const rangeHeader = request?.headers.range;
+  if (rangeHeader && (ext === '.mp4' || ext === '.webm')) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+    if (match) {
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
+      if (start <= end && start < body.length) {
+        return reply
+          .status(206)
+          .header('Content-Range', `bytes ${start}-${end}/${body.length}`)
+          .header('Accept-Ranges', 'bytes')
+          .header('Content-Length', String(end - start + 1))
+          .type(ctype)
+          .send(body.subarray(start, end + 1));
+      }
+    }
+  }
+  if (ext === '.mp4' || ext === '.webm') {
+    reply.header('Accept-Ranges', 'bytes');
+  }
   return reply.type(ctype).send(body);
 }
 
@@ -55,7 +75,7 @@ export function registerStaticDocsRoutes(app: FastifyInstance): void {
 
   app.get('/assets/*', async (request, reply) => {
     const wildcard = (request.params as { '*': string })['*'] ?? '';
-    return sendDocFile(reply, `assets/${wildcard}`);
+    return sendDocFile(reply, `assets/${wildcard}`, request);
   });
 
   app.get('/screenshots/*', async (request, reply) => {
