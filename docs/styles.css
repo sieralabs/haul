@@ -1255,3 +1255,15 @@ img {
     padding: 28px 22px;
   }
 }
+
+@media (max-width: 520px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .nav-actions .btn-sm {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    min-height: 38px;
+  }
+}
