@@ -237,4 +237,20 @@
     };
     window.requestAnimationFrame(tickParallax);
   }
+  // 9. Interactive FAQ Accordion
+  const faqItems = document.querySelectorAll('.faq-item');
+  faqItems.forEach((item) => {
+    const trigger = item.querySelector('.faq-trigger');
+    if (!trigger) return;
+    trigger.addEventListener('click', () => {
+      const willOpen = !item.classList.contains('open');
+      faqItems.forEach((other) => {
+        other.classList.remove('open');
+        const otherBtn = other.querySelector('.faq-trigger');
+        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+      });
+      item.classList.toggle('open', willOpen);
+      trigger.setAttribute('aria-expanded', String(willOpen));
+    });
+  });
 })();

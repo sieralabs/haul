@@ -997,6 +997,99 @@ input[type="range"] {
   border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+/* ================= FINORA LIGHT FAQ ACCORDION ================= */
+.faq-list {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.faq-item {
+  border-radius: var(--radius-lg);
+  background: var(--surface-white);
+  border: 1px solid var(--border-light);
+  box-shadow: 0 8px 24px -14px rgba(15, 23, 42, 0.08);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.faq-item:hover,
+.faq-item.open {
+  border-color: #86efac;
+  box-shadow: 0 14px 32px -16px rgba(22, 163, 74, 0.16);
+}
+
+.faq-trigger {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.35;
+}
+
+.faq-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 700;
+  transition: transform 0.22s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.faq-item.open .faq-icon {
+  transform: rotate(45deg);
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.faq-panel {
+  display: none;
+  padding: 0 24px 22px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.faq-item.open .faq-panel {
+  display: block;
+  animation: panelFade 0.22s ease forwards;
+}
+
+.faq-panel p {
+  padding-top: 14px;
+  font-size: 0.98rem;
+  color: var(--ink-secondary);
+  line-height: 1.65;
+}
+
+.faq-panel strong { color: var(--ink-primary); }
+.faq-panel code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: #f1f5f9;
+  color: #14532d;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
 /* ================= DOWNLOAD HUB (Finora Dark Forest Banner Card on White Page) ================= */
 .download-hub {
   padding: 38px;

@@ -34,6 +34,7 @@
         <a href="#calculator">Estimator</a>
         <a href="#architecture">Architecture</a>
         <a href="#business">Economics</a>
+        <a href="#faq">FAQ</a>
         <a href="pitch.html">Pitch Deck</a>
       </nav>
 
@@ -423,6 +424,93 @@
             <p>Multi-wallet webhook monitoring, batch automation, and dated USD tax exports via SKR staking.</p>
             <div class="biz-rate">Organic 1080×1350 Receipt PNGs</div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FREQUENTLY ASKED QUESTIONS (Finora Light Clean Accordion) ================= -->
+    <section class="section section-slate" id="faq">
+      <div class="container">
+        <div class="section-header centered reveal">
+          <span class="section-tag">Frequently Asked Questions</span>
+          <h2 class="section-title">Security, valuation &amp; sustainability answered clearly.</h2>
+          <p class="section-desc">
+            Direct answers on non-custodial key handling, CoinGecko + Jupiter pricing honesty, protected Genesis assets, and post-launch economics.
+          </p>
+        </div>
+
+        <div class="faq-list reveal" id="faqList">
+          <article class="faq-item open">
+            <button type="button" class="faq-trigger" aria-expanded="true">
+              <span>Why does HAUL use a server proxy instead of putting API keys inside the Android APK?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                Any CoinGecko Pro or Helius RPC key embedded inside a mobile binary can be extracted in seconds using static inspection tools. HAUL keeps zero API secrets inside the APK—verified by <code>scripts/verify-apk-no-secrets.sh</code> on every build—while wallet signing keys never leave Seed Vault or Mobile Wallet Adapter, and Read-Only Watch Mode works with signing locked.
+              </p>
+            </div>
+          </article>
+
+          <article class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How is HAUL different from regular wallets or DEX aggregators that already display token prices?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                Most wallets simply multiply <code>balance × spot price</code>, making unbacked spam airdrops appear worth hundreds of dollars. HAUL separates every drop into three explicit signals using CoinGecko and Jupiter: <strong>Market Mark</strong>, <strong>Pool Reserve Depth</strong>, and <strong>Jupiter Exact-Size Quote</strong>. When Jupiter returns <code>No route</code>, Sell disables cleanly rather than silently converting into a Burn.
+              </p>
+            </div>
+          </article>
+
+          <article class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Can batch Burn + Reclaim ever destroy a Seeker Genesis Token (SGT), wSOL, SKR, or NFT?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                No. Hard safety exclusions block <strong>wSOL, SKR, NFTs, frozen accounts, pinned tokens, and Seeker Genesis Tokens</strong> at both UI batch selection and unsigned transaction building. Verified SGTs are authenticated onchain via Token-2022 <code>TokenGroupMember</code> and <code>MetadataPointer</code> extensions—never by spoofable token symbols or logos.
+              </p>
+            </div>
+          </article>
+
+          <article class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How does HAUL prevent blind signing between server transaction building and Seed Vault?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                Each cleanup batch caps at ≤ 12 token accounts, restricts instructions to verified SPL and Token-2022 <code>burnChecked</code> plus <code>closeAccount</code> calls, and runs pre-sign simulation before Seed Vault approval. After confirmation, HAUL reconciles exact reclaimed lamports from finalized Solana state—demonstrated in verified Devnet tx <code>eET5EUwq…WmcCEpdh</code> (<strong>+749,475 lamports net</strong>).
+              </p>
+            </div>
+          </article>
+
+          <article class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How can HAUL build sustainable revenue if rent cleanup is free right now?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                The launch fee is <strong>0%</strong> so Seeker users can inspect wallets, reclaim locked rent, and share organic <code>1080×1350</code> proof receipts without friction. Post-launch revenue stacks four non-custodial streams: a <strong>3–5% success-based micro-fee</strong> strictly on reclaimed SOL rent, official <strong>Jupiter <code>platformFeeBps</code></strong> when liquid drops exit to SOL, <strong>B2B Verified Genesis Drops</strong>, and <strong>Haul Pro / SKR utility</strong> for multi-wallet alerts and dated USD exports.
+              </p>
+            </div>
+          </article>
+
+          <article class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Why build a dedicated Seeker-native Vault Inbox instead of relying on multi-chain browser extensions?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>
+                General multi-chain wallets treat inbound Solana spam as a hidden settings menu. HAUL is architected specifically for Android and Solana Seeker: <strong>WorkManager</strong> polls inbound arrivals every 15 minutes with instant <code>Keep / Sell / Burn + Reclaim</code> notification actions, <strong>Room v2</strong> maintains an offline inventory ledger and All-Time Reclaimed history, and Seed Vault MWA keeps hardware signing native.
+              </p>
+            </div>
+          </article>
         </div>
       </div>
     </section>
