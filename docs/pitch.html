@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HAUL — Pitch Deck</title>
-  <meta name="description" content="Pitch Deck for HAUL: institutional Seeker Vault Inbox for Solana Mobile, strict 3-number CoinGecko + Jupiter honesty, and verified rent reclaim." />
-  <meta name="theme-color" content="#090C12" />
+  <meta name="description" content="Pitch Deck for HAUL: Seeker Vault Inbox for Solana Mobile, strict 3-number CoinGecko + Jupiter honesty, and verified rent reclaim." />
+  <meta name="theme-color" content="#070b09" />
   <link rel="icon" type="image/jpeg" href="assets/haul-emblem.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,12 +14,10 @@
   <link rel="stylesheet" href="pitch.css" />
 </head>
 <body>
-  <div class="grid-backdrop" aria-hidden="true"></div>
-
   <header class="navbar">
     <div class="container nav-inner">
       <a href="index.html#top" class="brand" aria-label="Haul Home">
-        <img src="assets/haul-emblem.jpg" alt="Haul Enterprise Emblem" class="brand-emblem" />
+        <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
         <span class="brand-wordmark">
           <span class="brand-name">HAUL</span>
           <span class="brand-sub">Seeker Vault Inbox</span>
@@ -27,10 +25,10 @@
       </a>
 
       <nav class="nav-links" id="navLinks" aria-label="Primary Navigation">
-        <a href="index.html#calculator">Rent Estimator</a>
         <a href="index.html#capabilities">Capabilities</a>
-        <a href="index.html#architecture">Zero-Trust</a>
-        <a href="index.html#business">Ecosystem</a>
+        <a href="index.html#calculator">Estimator</a>
+        <a href="index.html#architecture">Architecture</a>
+        <a href="index.html#business">Economics</a>
         <a href="pitch.html" style="color: var(--text-primary);">Pitch Deck</a>
         <a href="index.html#download">Install</a>
       </nav>
@@ -60,14 +58,23 @@
 
   <footer class="footer">
     <div class="container">
-      <div class="footer-inner">
-        <a href="index.html#top" class="brand">
-          <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
-          <span class="brand-wordmark">
-            <span class="brand-name">HAUL</span>
-            <span class="brand-sub">By Siera Labs</span>
-          </span>
+      <div class="footer-watermark" aria-hidden="true">haul<span>.</span></div>
+
+      <div class="footer-sponsor-row">
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" class="footer-badge-pill">
+          <img src="assets/brand/coingecko-dark.png" alt="CoinGecko API" height="20" />
         </a>
+        <a href="https://solana.com" target="_blank" rel="noopener noreferrer" class="footer-badge-pill">
+          <img src="assets/brand/solana-mark.png" alt="Solana" width="16" height="16" />
+          <span>Built on Solana</span>
+        </a>
+      </div>
+
+      <div class="footer-bar">
+        <div class="footer-left">
+          <span>haul © 2026 · siera labs.</span>
+          <span class="footer-accent">built for solana seeker · powered by coingecko api</span>
+        </div>
 
         <div class="footer-links">
           <a href="pitch.html">Pitch Deck</a>
@@ -76,11 +83,6 @@
           <a href="https://haul.sieralabs.com/health" target="_blank" rel="noopener noreferrer">API Health</a>
           <a href="https://github.com/sieralabs/haul/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
         </div>
-      </div>
-
-      <div class="footer-bottom">
-        <span>Data by CoinGecko API • Built for Solana Mobile Seeker</span>
-        <span>Zero private keys on server • Zero API keys in APK</span>
       </div>
     </div>
   </footer>
