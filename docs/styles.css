@@ -532,27 +532,87 @@ img { max-width: 100%; display: block; }
   color: #081a0d;
 }
 
+/* Flat-edge Titanium Flagship Android / Seeker Hardware Bezel */
 .seeker-frame {
+  position: relative;
   width: 100%;
-  border-radius: 32px;
-  padding: 10px;
-  background: linear-gradient(160deg, #274430 0%, #09130c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 32px 68px -18px rgba(0, 0, 0, 0.75);
+  border-radius: 17px;
+  padding: 4px;
+  background: linear-gradient(
+    140deg,
+    #e2e8f0 0%,
+    #94a3b8 18%,
+    #334155 48%,
+    #64748b 78%,
+    #e2e8f0 100%
+  );
+  box-shadow:
+    0 34px 72px -18px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42);
 }
 
+.seeker-frame-light {
+  box-shadow:
+    0 28px 60px -16px rgba(15, 23, 42, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.seeker-hw-vol,
+.seeker-hw-pwr {
+  position: absolute;
+  right: -3.5px;
+  width: 3.5px;
+  background: linear-gradient(180deg, #cbd5e1 0%, #64748b 50%, #94a3b8 100%);
+  border-radius: 0 3px 3px 0;
+  box-shadow: 1px 0 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.seeker-hw-vol { top: 108px; height: 52px; }
+.seeker-hw-pwr { top: 176px; height: 32px; }
+
 .seeker-screen {
-  border-radius: 24px;
-  background: #070b12;
-  padding: 6px;
+  position: relative;
+  border-radius: 13px;
+  background: #04070a;
+  padding: 4px;
   overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.seeker-speaker {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.32);
+  z-index: 6;
+  pointer-events: none;
+}
+
+.seeker-punch-hole {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #334155 0%, #090d14 48%, #000000 100%);
+  box-shadow:
+    0 0 0 1.5px #04070a,
+    0 0 0 2.2px rgba(255, 255, 255, 0.14);
+  z-index: 6;
+  pointer-events: none;
 }
 
 .hero-apk-shot {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 20px;
+  border-radius: 10px;
 }
 
 .phone-panel { display: none; }
@@ -731,11 +791,6 @@ img { max-width: 100%; display: block; }
 }
 
 .hub-center-phone { will-change: transform; }
-.hub-center-phone img {
-  border-radius: 28px;
-  border: 6px solid #0f2215;
-  box-shadow: 0 28px 60px -16px rgba(15, 23, 42, 0.35);
-}
 
 /* ================= INTERACTIVE SPL RENT CALCULATOR ================= */
 .calc-card {
