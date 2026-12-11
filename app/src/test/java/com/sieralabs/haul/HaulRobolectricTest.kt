@@ -232,6 +232,41 @@ class HaulRobolectricTest {
     }
 
     @Test
+    fun receiptBackup_survivesRoomLookupFailure() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        val dbFile = context.getDatabasePath("failing-room.db")
+        dbFile.parentFile?.mkdirs()
+        dbFile.delete()
+        dbFile.mkdir()
+        val db = Room.databaseBuilder(context, HaulCacheDatabase::class.java, "failing-room.db").allowMainThreadQueries().build()
+        try {
+            val repository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), db)
+            val result = runCatching {
+                repository.saveReceiptHistory(
+                    receiptDto("ArchiveWithoutRoomSig", status = "confirmed", confirmedNetLamports = 500L).copy(
+                        accountsClosed = emptyList(),
+                        retainedHoldings = emptyList(),
+                        detailsRedacted = true,
+                    ),
+                )
+            }
+
+            assertTrue(result.isFailure)
+            val archived = decodeStoredReceiptPayload(Json { ignoreUnknownKeys = true }, backupFile.readLines().single())
+            assertEquals("ArchiveWithoutRoomSig", archived.signature)
+            assertEquals("confirmed", archived.status)
+            assertTrue(archived.detailsRedacted)
+        } finally {
+            backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+            dbFile.delete()
+        }
+    }
+
+    @Test
     fun redactedTerminalReceipt_advancesStatusWithoutPromotingProvisionalDetails() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")

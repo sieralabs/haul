@@ -25,6 +25,7 @@ import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -130,15 +131,25 @@ class HaulRepository(
         )
     }
 
+    private suspend fun storedReceiptForArchive(signature: String): ReceiptDto? {
+        return try {
+            db.receiptHistory().get(signature)?.let { storedEntity ->
+                runCatching {
+                    decodeStoredReceiptPayload(json, storedEntity.payloadJson).copy(detailsRedacted = storedEntity.detailsRedacted)
+                }.getOrNull()
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private suspend fun persistReceiptBackup(receipt: ReceiptDto) {
         val receiptForArchive = if (!receipt.detailsRedacted) {
             receipt
         } else {
-            db.receiptHistory().get(receipt.signature)?.let { storedEntity ->
-                runCatching {
-                    decodeStoredReceiptPayload(json, storedEntity.payloadJson).copy(detailsRedacted = storedEntity.detailsRedacted)
-                }.getOrNull()?.let { mergeRedactedReceipt(it, receipt) }
-            } ?: receipt
+            storedReceiptForArchive(receipt.signature)?.let { mergeRedactedReceipt(it, receipt) } ?: receipt
         }
         val encoded = json.encodeToString(ReceiptDto.serializer(), receiptForArchive)
         synchronized(receiptBackupLock) {
@@ -161,6 +172,7 @@ class HaulRepository(
                     json.encodeToString(ReceiptDto.serializer(), replacement)
                 }
             }
+            receiptBackupFile.parentFile?.mkdirs()
             val temporary = File(receiptBackupFile.parentFile, receiptBackupFile.name + ".tmp")
             temporary.writeText((merged + if (replaced) emptyList() else listOf(encoded)).joinToString("\n") + "\n")
             moveArchiveIntoPlace(temporary, receiptBackupCompleteFile)
