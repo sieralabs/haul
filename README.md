@@ -8,7 +8,7 @@
 *Price every inbound token with CoinGecko telemetry, separate paper mark from real exit liquidity, and **Keep**, **Sell**, or **Burn + Reclaim** locked SOL rent through a simulated, locally wallet-signed Seeker MWA flow.*
 
 <p>
-  <a href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"><strong>Download Signed APK</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/sieralabs/haul/releases/download/v0.2.0/app-release.apk"><strong>Download Signed APK</strong></a> &nbsp;·&nbsp;
   <a href="https://haul.sieralabs.com/health"><strong>Live Backend Health</strong></a> &nbsp;·&nbsp;
   <a href="docs/index.html"><strong>Enterprise Landing Page</strong></a> &nbsp;·&nbsp;
   <a href="https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet"><strong>Verified On-Chain Proof</strong></a>
@@ -54,7 +54,7 @@ Built by **SIERA Labs** for the **Superteam × CoinGecko Long Tail Hackathon (Se
 
 | Surface | URL / Artifact | Purpose |
 | :--- | :--- | :--- |
-| **Signed Android APK** | [`haul-v0.4-burnfix.apk`](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk) | Direct install for Solana Seeker & Android 8.0+ (API 26+) |
+| **Signed Android APK** | [`app-release.apk (v0.2.0)`](https://github.com/sieralabs/haul/releases/download/v0.2.0/app-release.apk) | Direct install for Solana Seeker & Android 8.0+ (API 26+) |
 | **Production Backend Proxy** | [`haul.sieralabs.com/health`](https://haul.sieralabs.com/health) | Live Fastify proxy holding CoinGecko Pro & Helius keys server-side |
 | **Enterprise Landing Page** | [`docs/index.html`](docs/index.html) | GitHub Pages-ready download hub with interactive Seeker preview & SPL rent calculator |
 | **GitHub Releases** | [`sieralabs/haul/releases`](https://github.com/sieralabs/haul/releases) | Versioned APK binaries, checksums, and release notes |
