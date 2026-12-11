@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                         onLoadGenesis = { viewModel.loadGenesis() },
                         onLoadSkr = { viewModel.loadSkr() },
                         onOpenHistoricalReceipt = { receipt -> viewModel.openHistoricalReceipt(receipt) },
+                        onClearReceipt = { viewModel.clearReceipt() },
                     )
                     SeekerConnectDialogs(viewModel.dialogs)
                     HaulLaunchSplashOverlay(

@@ -354,7 +354,7 @@
 
             <div class="calc-output">
               <div class="calc-net-label">Estimated Net SOL Reclaimed</div>
-              <div class="calc-net-sol" id="netSolOut">+0.048933 SOL</div>
+              <div class="calc-net-sol" id="netSolOut" role="status" aria-live="polite" aria-atomic="true">+0.048933 SOL</div>
 
               <div class="calc-breakdown">
                 <div>
@@ -652,7 +652,7 @@
             <div class="install-step">
               <span class="step-badge">STEP 02</span>
               <h4>Verify &amp; Install</h4>
-              <p>Allow installation from your browser or verify the APK yourself using our open-source zero-secret scanner script.</p>
+              <p>Allow installation from your browser or verify the APK yourself using our open-source credential-pattern scanner script.</p>
             </div>
             <div class="install-step">
               <span class="step-badge">STEP 03</span>
@@ -662,7 +662,7 @@
           </div>
 
           <div class="verify-cmd">
-            <code id="verifyCommand">./scripts/verify-apk-no-secrets.sh haul-v0.4-burnfix.apk</code>
+            <code id="verifyCommand">bash scripts/verify-apk-no-secrets.sh haul-v0.4-burnfix.apk</code>
             <button type="button" class="copy-btn" id="copyVerifyBtn">Copy Audit Command</button>
           </div>
         </div>

@@ -34,19 +34,24 @@ object ArrivalNotificationHelper {
         network: String,
         titleOverride: String? = null,
         bodyOverride: String? = null,
+        includeActions: Boolean = true,
     ): Boolean {
-        if (!hasNotificationPermission(context)) return false
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val systemManager = context.getSystemService(NotificationManager::class.java)
         val channel = systemManager?.getNotificationChannel(CHANNEL_ID)
         if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
 
-        val base = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("haul://review/$tokenAccount/burn?owner=$owner&network=$network"),
-            context,
-            MainActivity::class.java,
-        )
+        val base = if (includeActions) {
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("haul://review/$tokenAccount/burn?owner=$owner&network=$network"),
+                context,
+                MainActivity::class.java,
+            )
+        } else {
+            Intent(context, MainActivity::class.java)
+        }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         fun actionIntent(action: String): PendingIntent {
@@ -60,7 +65,7 @@ object ArrivalNotificationHelper {
         val title = titleOverride ?: "$count new token arrival${if (count == 1) "" else "s"}"
         val body = bodyOverride ?: "Review live price, evidence, and reclaimable rent. Data by CoinGecko API."
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_haul_notification)
             .setContentTitle(title)
             .setContentText(body)
@@ -68,10 +73,13 @@ object ArrivalNotificationHelper {
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .addAction(0, "Keep", actionIntent("keep"))
-            .addAction(0, "Sell", actionIntent("sell"))
-            .addAction(0, "Burn + Reclaim", actionIntent("burn"))
-            .build()
+        if (includeActions) {
+            builder
+                .addAction(0, "Keep", actionIntent("keep"))
+                .addAction(0, "Sell", actionIntent("sell"))
+                .addAction(0, "Burn + Reclaim", actionIntent("burn"))
+        }
+        val notification = builder.build()
 
         NotificationManagerCompat.from(context).notify(tokenAccount.hashCode(), notification)
         return true

@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -44,16 +45,81 @@ interface InventorySnapshotDao {
     suspend fun get(walletAddress: String, network: String): InventorySnapshotEntity?
 }
 
-@Dao
-interface ReceiptHistoryDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(receipt: ReceiptHistoryEntity)
+data class ReceiptLedgerTotals(
+    val reclaimedLamports: Long,
+    val accountsClosed: Int,
+)
 
-    @Query("SELECT * FROM receipt_history ORDER BY recordedAtMillis DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 25): Flow<List<ReceiptHistoryEntity>>
+@Dao
+abstract class ReceiptHistoryDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertIgnoring(receipt: ReceiptHistoryEntity): Long
+
+    @Query(
+        """
+        UPDATE receipt_history SET
+            walletAddress = :walletAddress,
+            network = :network,
+            action = :action,
+            status = :status,
+            confirmedNetLamports = :confirmedNetLamports,
+            accountsClosedCount = :accountsClosedCount,
+            payloadJson = :payloadJson,
+            recordedAtMillis = :recordedAtMillis
+        WHERE signature = :signature
+          AND NOT (
+              status IN ('confirmed', 'failed')
+              AND :status IN ('pending', 'expired')
+          )
+        """,
+    )
+    abstract suspend fun updatePreservingTerminal(
+        signature: String,
+        walletAddress: String,
+        network: String,
+        action: String,
+        status: String,
+        confirmedNetLamports: Long,
+        accountsClosedCount: Int,
+        payloadJson: String,
+        recordedAtMillis: Long,
+    ): Int
+
+    @Transaction
+    open suspend fun upsert(receipt: ReceiptHistoryEntity) {
+        insertIgnoring(receipt)
+        updatePreservingTerminal(
+            signature = receipt.signature,
+            walletAddress = receipt.walletAddress,
+            network = receipt.network,
+            action = receipt.action,
+            status = receipt.status,
+            confirmedNetLamports = receipt.confirmedNetLamports,
+            accountsClosedCount = receipt.accountsClosedCount,
+            payloadJson = receipt.payloadJson,
+            recordedAtMillis = receipt.recordedAtMillis,
+        )
+    }
+
+    @Query("SELECT * FROM receipt_history WHERE walletAddress = :walletAddress AND network = :network ORDER BY recordedAtMillis DESC")
+    abstract fun observeScoped(walletAddress: String, network: String): Flow<List<ReceiptHistoryEntity>>
+
+    @Query(
+        """
+        SELECT
+            COALESCE(SUM(CASE
+                WHEN status = 'confirmed' AND action = 'burn-close' AND confirmedNetLamports > 0
+                THEN confirmedNetLamports ELSE 0 END), 0) AS reclaimedLamports,
+            COALESCE(SUM(CASE
+                WHEN status = 'confirmed' THEN accountsClosedCount ELSE 0 END), 0) AS accountsClosed
+        FROM receipt_history
+        WHERE walletAddress = :walletAddress AND network = :network
+        """,
+    )
+    abstract fun observeScopedTotals(walletAddress: String, network: String): Flow<ReceiptLedgerTotals>
 
     @Query("SELECT * FROM receipt_history WHERE signature = :signature LIMIT 1")
-    suspend fun get(signature: String): ReceiptHistoryEntity?
+    abstract suspend fun get(signature: String): ReceiptHistoryEntity?
 }
 
 @Database(
@@ -92,7 +158,6 @@ abstract class HaulCacheDatabase : RoomDatabase() {
         fun get(context: Context): HaulCacheDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, HaulCacheDatabase::class.java, "haul-cache.db")
                 .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration(false)
                 .build()
                 .also { instance = it }
         }

@@ -6,7 +6,6 @@ import com.sieralabs.haul.data.api.InventoryResponseDto
 import com.sieralabs.haul.data.api.ReceiptDto
 import com.sieralabs.haul.data.api.SellPreparationDto
 import com.sieralabs.haul.data.api.SkrPanelDto
-import com.sieralabs.haul.domain.HaulSafetyRules
 
 data class HaulUiState(
     val connectedAddress: String? = null,
@@ -19,6 +18,8 @@ data class HaulUiState(
     val sellPreparation: SellPreparationDto? = null,
     val receipt: ReceiptDto? = null,
     val receiptHistory: List<ReceiptDto> = emptyList(),
+    val allTimeReclaimedLamports: Long = 0L,
+    val allTimeAccountsClosed: Int = 0,
     val isSessionVerified: Boolean = false,
     val isWalletLoading: Boolean = false,
     val isInventoryLoading: Boolean = false,
@@ -30,6 +31,4 @@ data class HaulUiState(
 ) {
     val activeAddress: String? get() = connectedAddress ?: watchAddress
     val watchOnly: Boolean get() = connectedAddress == null && watchAddress != null
-    val allTimeReclaimedLamports: Long get() = HaulSafetyRules.allTimeReclaimedLamports(receiptHistory)
-    val allTimeAccountsClosed: Int get() = HaulSafetyRules.allTimeAccountsClosed(receiptHistory)
 }

@@ -19,12 +19,6 @@ android {
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
         create("release") {
             val storeFileName = System.getenv("HAUL_RELEASE_STORE_FILE")
             if (!storeFileName.isNullOrBlank()) storeFile = file(storeFileName)
@@ -36,8 +30,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
-            buildConfigField("String", "BACKEND_BASE_URL", "\"https://haul.sieralabs.com\"")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"http://10.0.2.2:3013\"")
         }
         release {
             buildConfigField("String", "BACKEND_BASE_URL", "\"https://haul.sieralabs.com\"")

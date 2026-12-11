@@ -2,16 +2,24 @@ package com.sieralabs.haul
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.sieralabs.haul.data.HaulRepository
+import com.sieralabs.haul.data.api.HaulApiClient
 import com.sieralabs.haul.data.api.ReceiptDto
+import com.sieralabs.haul.data.db.HaulCacheDatabase
+import com.sieralabs.haul.data.db.ReceiptHistoryEntity
 import com.sieralabs.haul.ui.share.RECEIPT_CARD_HEIGHT
 import com.sieralabs.haul.ui.share.RECEIPT_CARD_WIDTH
 import com.sieralabs.haul.ui.share.renderReceiptBitmap
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -100,4 +108,115 @@ class HaulRobolectricTest {
             bitmap.recycle()
         }
     }
+
+    @Test
+    fun receiptHistoryUpsert_neverRegressesTerminalRows() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val pending = receiptEntity("SigTerminal", status = "pending", network = "mainnet")
+            db.receiptHistory().upsert(pending)
+            db.receiptHistory().upsert(pending.copy(status = "confirmed", confirmedNetLamports = 100L))
+            db.receiptHistory().upsert(pending.copy(status = "pending", confirmedNetLamports = 0L))
+
+            val stored = db.receiptHistory().get("SigTerminal")
+            assertEquals("confirmed", stored?.status)
+            assertEquals(100L, stored?.confirmedNetLamports)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun receiptLedgerTotals_includeEveryScopedReceiptBeyondRecentPreview() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            repeat(26) { index ->
+                db.receiptHistory().upsert(
+                    receiptEntity(
+                        signature = "MainnetSig$index",
+                        status = "confirmed",
+                        network = "mainnet",
+                        confirmedNetLamports = 100L,
+                        recordedAtMillis = index.toLong(),
+                    ),
+                )
+            }
+            db.receiptHistory().upsert(
+                receiptEntity(
+                    signature = "DevnetSig",
+                    status = "confirmed",
+                    network = "devnet",
+                    confirmedNetLamports = 1_000L,
+                ),
+            )
+
+            val totals = db.receiptHistory().observeScopedTotals("Wallet", "mainnet").first()
+            assertEquals(2_600L, totals.reclaimedLamports)
+            assertEquals(26, totals.accountsClosed)
+            assertEquals(26, db.receiptHistory().observeScoped("Wallet", "mainnet").first().size)
+            assertEquals(1, db.receiptHistory().observeScoped("Wallet", "devnet").first().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun receiptBackup_preservesTerminalRowsAndRestoresAfterDatabaseLoss() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        val firstDb = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val firstRepository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), firstDb)
+            val confirmed = receiptDto("BackupSig", status = "confirmed", confirmedNetLamports = 500L)
+            firstRepository.saveReceiptHistory(confirmed)
+            firstRepository.saveReceiptHistory(receiptDto("BackupSig", status = "pending", confirmedNetLamports = null))
+        } finally {
+            firstDb.close()
+        }
+
+        val restoredDb = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val restoredRepository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), restoredDb)
+            restoredRepository.restoreReceiptHistoryBackup()
+            val restored = restoredDb.receiptHistory().get("BackupSig")
+            assertEquals("confirmed", restored?.status)
+            assertEquals(500L, restored?.confirmedNetLamports)
+        } finally {
+            restoredDb.close()
+            backupFile.delete()
+        }
+    }
+
+    private fun receiptDto(signature: String, status: String, confirmedNetLamports: Long?) = ReceiptDto(
+        signature = signature,
+        walletAddress = "Wallet",
+        network = "mainnet",
+        action = "burn-close",
+        confirmedNetLamports = confirmedNetLamports,
+        accountsClosed = listOf("Account"),
+        status = status,
+        explorerUrl = "https://explorer.solana.com/tx/$signature",
+        createdAt = "2026-05-22T12:00:00Z",
+    )
+
+    private fun receiptEntity(
+        signature: String,
+        status: String,
+        network: String,
+        confirmedNetLamports: Long = 0L,
+        recordedAtMillis: Long = 0L,
+    ) = ReceiptHistoryEntity(
+        signature = signature,
+        walletAddress = "Wallet",
+        network = network,
+        action = "burn-close",
+        status = status,
+        confirmedNetLamports = confirmedNetLamports,
+        accountsClosedCount = 1,
+        payloadJson = "{}",
+        recordedAtMillis = recordedAtMillis,
+    )
 }

@@ -172,9 +172,22 @@ class HaulSafetyRulesTest {
                 confirmedNetLamports = 50_000_000L, accountsClosed = emptyList(), status = "confirmed",
                 explorerUrl = "https://explorer.solana.com/tx/SigSell", createdAt = "2026-05-22T13:00:00Z",
             ),
+            ReceiptDto(
+                signature = "SigDevnet", walletAddress = "W", network = "devnet", action = "burn-close",
+                confirmedNetLamports = 8_000_000L, accountsClosed = listOf("A5"), status = "confirmed",
+                explorerUrl = "https://explorer.solana.com/tx/SigDevnet", createdAt = "2026-05-22T14:00:00Z",
+            ),
+            ReceiptDto(
+                signature = "SigOtherWallet", walletAddress = "Other", network = "mainnet", action = "burn-close",
+                confirmedNetLamports = 7_000_000L, accountsClosed = listOf("A6"), status = "confirmed",
+                explorerUrl = "https://explorer.solana.com/tx/SigOtherWallet", createdAt = "2026-05-22T15:00:00Z",
+            ),
         )
-        assertEquals(6_107_840L, HaulSafetyRules.allTimeReclaimedLamports(receipts))
-        assertEquals(3, HaulSafetyRules.allTimeAccountsClosed(receipts))
+        assertEquals(21_107_840L, HaulSafetyRules.allTimeReclaimedLamports(receipts))
+        assertEquals(5, HaulSafetyRules.allTimeAccountsClosed(receipts))
+        assertEquals(6_107_840L, HaulSafetyRules.allTimeReclaimedLamports(receipts, network = "mainnet", walletAddress = "W"))
+        assertEquals(3, HaulSafetyRules.allTimeAccountsClosed(receipts, network = "mainnet", walletAddress = "W"))
+        assertEquals(8_000_000L, HaulSafetyRules.allTimeReclaimedLamports(receipts, network = "devnet", walletAddress = "W"))
     }
 
     @Test

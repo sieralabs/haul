@@ -272,6 +272,16 @@ fun InboxScreen(
                             onOpenDemo = onOpenDemo,
                         )
                     }
+                    state.inventory == null -> item {
+                        EmptyState(
+                            title = "Inventory Not Loaded",
+                            body = "Haul could not load a wallet inventory snapshot yet. Retry before treating this inbox as empty.",
+                            icon = Icons.Filled.Warning,
+                            accent = WarmAmber,
+                            actionLabel = "Retry Inventory",
+                            onAction = onRefresh,
+                        )
+                    }
                     accounts.isEmpty() -> item {
                         EmptyState(
                             title = "Inbox Zero — Your Wallet Is Clean",
@@ -471,7 +481,7 @@ private fun ReceiptHistoryBannerCard(
             )
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(receipts.take(5), key = { it.signature }) { item ->
+            items(receipts, key = { it.signature }) { item ->
                 val badgeColor = if (item.status == "confirmed") SolanaEmerald else WarmAmber
                 Row(
                     modifier = Modifier

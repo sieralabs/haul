@@ -40,7 +40,7 @@ Built by **SIERA Labs** for the **Superteam × CoinGecko Long Tail Hackathon (Se
 | Benchmark & Security Metric | Live Verified Value | Scope & Source |
 | :--- | :--- | :--- |
 | **Private Keys on Backend** | `0` (strictly non-custodial) | All signing executes locally in Seeker Seed Vault / MWA (`SeekerConnect`) |
-| **API Keys Bundled in APK** | `0` (CI-enforced scan) | Automated scan via `scripts/verify-apk-no-secrets.sh` + `gitleaks` history audit |
+| **Known API-Key Patterns in APK** | `0` (CI-enforced pattern scan) | Automated scan via `scripts/verify-apk-no-secrets.sh` + `gitleaks` history audit; server-side architecture keeps credentials out of the app bundle |
 | **Valuation Separation** | `3` distinct fields & UI metrics | Market Mark, Pool Reserve Depth, and Jupiter Exact-Size Quote are never conflated |
 | **Cleanup Batch Bound** | `≤ 12` accounts/tx, pre-simulated | Server verifies program (`SPL` / `Token-2022`), close authority & simulation before signing |
 | **Protected Asset Guardrails** | `wSOL`, `SKR`, `SGT`, NFTs, Frozen, Pinned | Hard-blocked from bulk burn in both Android domain rules (`HaulSafetyRules`) and server builder |
@@ -154,7 +154,7 @@ haul/
 │       └── db/database.ts            # SQLite ledgers (events, snapshots, pins, sessions, receipts, nonces)
 ├── docs/                             # Ultra-tier enterprise landing page (GitHub Pages ready) + screenshots
 ├── deploy/                           # Dockerfile, systemd unit & Traefik route config
-├── scripts/verify-apk-no-secrets.sh  # Automated APK binary scan proving zero bundled API keys
+├── scripts/verify-apk-no-secrets.sh  # Automated APK binary scan for known API-key markers and URL embeds
 └── .github/workflows/                # CI (Backend TypeScript, Android APK + tests, Gitleaks) & Release APK
 ```
 
@@ -181,10 +181,11 @@ curl -sS http://127.0.0.1:3013/health
 ### 2. Native Android App (JDK 21 + Android SDK 37)
 
 ```bash
-# Build debug APK and run unit + Robolectric safety & PNG rendering tests
+# Debug builds use AGP's auto-generated local debug keystore and the emulator backend at http://10.0.2.2:3013.
+# Start the local backend first, then build the debug APK and run unit + Robolectric safety & PNG rendering tests.
 ./gradlew assembleDebug testDebugUnitTest
 
-# Verify zero backend API keys were packaged into the APK
+# Verify known backend credential markers were not packaged into the APK
 bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -218,7 +219,7 @@ npm --workspace backend run typecheck
 npm --workspace backend test
 npm --workspace backend run build
 
-# APK zero-secret audit
+# APK credential-pattern audit
 bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -235,8 +236,8 @@ Verified on Android 35 with Seeker Connect / Mobile Wallet Adapter:
 
 ## Security & Honesty Boundaries
 
-- **Non-Custodial Local Signing Only:** Private keys never leave the user's wallet (Seed Vault / Phantom / Solflare). The backend prepares unsigned, simulated transactions and submits only user-signed payloads.
-- **Zero Secrets in APK:** CoinGecko Pro and Helius credentials live exclusively on the server proxy and are verified absent from every debug/release APK in CI.
+- **Non-Custodial Local Signing Only:** Private keys never leave the user's wallet (Seed Vault / Phantom / Solflare). The backend simulates unsigned cleanup transactions before signing, prepares Jupiter swap transactions for wallet review, and submits only user-signed payloads.
+- **Server-Side Credentials:** CoinGecko Pro and Helius credentials live exclusively on the server proxy. CI scans debug/release APKs for known credential markers and URL embeds.
 - **No Fabricated Yield or Paper Value:** SKR per-epoch rows are explicitly flagged when stake-history pagination is truncated; Haul never fabricates custodial reward ledgers or multiplies past rewards by spot prices.
 - **No Silent Destructive Fallbacks:** Missing Jupiter routes disable `Sell` without ever selecting `Burn`. Nonzero token balances always require explicit pre-sign approval and use `burnChecked` before `closeAccount`.
 

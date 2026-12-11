@@ -19,8 +19,12 @@ import com.sieralabs.haul.data.api.SiwsVerifyResponse
 import com.sieralabs.haul.data.db.HaulCacheDatabase
 import com.sieralabs.haul.data.db.InventorySnapshotEntity
 import com.sieralabs.haul.data.db.ReceiptHistoryEntity
+import com.sieralabs.haul.data.db.ReceiptLedgerTotals
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -36,6 +40,9 @@ class HaulRepository(
     private val api: HaulApiClient,
     private val db: HaulCacheDatabase = HaulCacheDatabase.get(appContext),
 ) {
+    companion object {
+        private val receiptBackupLock = Any()
+    }
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val watchAddressKey = stringPreferencesKey("watch_address")
     private val networkKey = stringPreferencesKey("network")
@@ -43,38 +50,99 @@ class HaulRepository(
     private val sessionTokenKey = stringPreferencesKey("session_token")
     private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
     private val pendingRecoveryStore = PendingRecoveryStore(appContext, json)
+    private val receiptBackupFile = File(appContext.filesDir, "receipt-history-backup.jsonl")
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
     val lastActiveAddress: Flow<String?> = appContext.haulDataStore.data.map { it[lastActiveAddressKey] }
     val sessionToken: Flow<String?> = appContext.haulDataStore.data.map { it[sessionTokenKey] }
     val pendingReceiptRequests: Flow<List<ReceiptRequest>> = pendingRecoveryStore.pendingReceiptRequests
-    val receiptHistory: Flow<List<ReceiptDto>> = db.receiptHistory().observeRecent().map { rows ->
-        rows.mapNotNull { row ->
-            runCatching { json.decodeFromString(ReceiptDto.serializer(), row.payloadJson) }.getOrNull()
+
+    fun receiptHistory(walletAddress: String?, network: String): Flow<List<ReceiptDto>> {
+        if (walletAddress.isNullOrBlank()) return flowOf(emptyList())
+        return flow {
+            restoreReceiptHistoryBackup()
+            db.receiptHistory().observeScoped(walletAddress, network).collect { rows ->
+                emit(rows.mapNotNull { row ->
+                    runCatching { json.decodeFromString(ReceiptDto.serializer(), row.payloadJson) }.getOrNull()
+                })
+            }
         }
     }
 
-    suspend fun saveReceiptHistory(receipt: ReceiptDto) {
+    fun receiptLedgerTotals(walletAddress: String?, network: String): Flow<ReceiptLedgerTotals> {
+        if (walletAddress.isNullOrBlank()) return flowOf(ReceiptLedgerTotals(0L, 0))
+        return flow {
+            restoreReceiptHistoryBackup()
+            db.receiptHistory().observeScopedTotals(walletAddress, network).collect { emit(it) }
+        }
+    }
+
+    private fun receiptEntity(receipt: ReceiptDto): ReceiptHistoryEntity {
         val timestamp = runCatching {
             java.time.Instant.parse(receipt.confirmedAt ?: receipt.createdAt).toEpochMilli()
         }.getOrDefault(System.currentTimeMillis())
         val netLamports = receipt.confirmedNetLamports
             ?: receipt.confirmedNetSol?.let { (it * 1_000_000_000.0).toLong() }
             ?: 0L
-        db.receiptHistory().upsert(
-            ReceiptHistoryEntity(
-                signature = receipt.signature,
-                walletAddress = receipt.walletAddress,
-                network = receipt.network,
-                action = receipt.action,
-                status = receipt.status,
-                confirmedNetLamports = netLamports,
-                accountsClosedCount = receipt.accountsClosed.size,
-                payloadJson = json.encodeToString(ReceiptDto.serializer(), receipt),
-                recordedAtMillis = timestamp,
-            ),
+        return ReceiptHistoryEntity(
+            signature = receipt.signature,
+            walletAddress = receipt.walletAddress,
+            network = receipt.network,
+            action = receipt.action,
+            status = receipt.status,
+            confirmedNetLamports = netLamports,
+            accountsClosedCount = receipt.accountsClosed.size,
+            payloadJson = json.encodeToString(ReceiptDto.serializer(), receipt),
+            recordedAtMillis = timestamp,
         )
+    }
+
+    private fun persistReceiptBackup(receipt: ReceiptDto) {
+        val encoded = json.encodeToString(ReceiptDto.serializer(), receipt)
+        synchronized(receiptBackupLock) {
+            val existingLines = if (receiptBackupFile.isFile) receiptBackupFile.readLines() else emptyList()
+            var replaced = false
+            val merged = existingLines.mapNotNull { line ->
+                if (line.isBlank()) return@mapNotNull null
+                val existingReceipt = runCatching { json.decodeFromString(ReceiptDto.serializer(), line) }.getOrNull() ?: return@mapNotNull null
+                if (existingReceipt.signature != receipt.signature) {
+                    line
+                } else {
+                    replaced = true
+                    val existingIsTerminal = existingReceipt.status == "confirmed" || existingReceipt.status == "failed"
+                    val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
+                    if (existingIsTerminal && !incomingIsTerminal) line else encoded
+                }
+            }
+            val temporary = File(receiptBackupFile.parentFile, receiptBackupFile.name + ".tmp")
+            temporary.writeText((merged + if (replaced) emptyList() else listOf(encoded)).joinToString("\n") + "\n")
+            if (!temporary.renameTo(receiptBackupFile)) {
+                temporary.copyTo(receiptBackupFile, overwrite = true)
+                temporary.delete()
+            }
+        }
+    }
+
+    suspend fun restoreReceiptHistoryBackup() {
+        val lines = synchronized(receiptBackupLock) {
+            if (receiptBackupFile.isFile) receiptBackupFile.readLines() else emptyList()
+        }
+        lines.filter { it.isNotBlank() }.forEach { line ->
+            val receipt = runCatching { json.decodeFromString(ReceiptDto.serializer(), line) }.getOrNull() ?: return@forEach
+            val stored = db.receiptHistory().get(receipt.signature)
+            val storedIsTerminal = stored?.status == "confirmed" || stored?.status == "failed"
+            val backupIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
+            if (stored == null || (!storedIsTerminal && backupIsTerminal)) {
+                db.receiptHistory().upsert(receiptEntity(receipt))
+            }
+        }
+    }
+
+    suspend fun saveReceiptHistory(receipt: ReceiptDto) {
+        val entity = receiptEntity(receipt)
+        persistReceiptBackup(receipt)
+        db.receiptHistory().upsert(entity)
     }
 
     suspend fun setWatchAddress(address: String?) {

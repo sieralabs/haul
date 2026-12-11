@@ -14,6 +14,7 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val repository = HaulRepository(applicationContext, HaulApiClient(BuildConfig.BACKEND_BASE_URL))
         repository.restoreSessionToken(repository.sessionToken.first())
+        repository.restoreReceiptHistoryBackup()
         val receiptPipeline = ReceiptPipeline(repository)
         val network = repository.network.first()
         repository.pendingReceiptRequests.first().filter { it.network == network }.forEach { request ->
@@ -23,8 +24,8 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
             val receipt = if (submissionAccepted) runCatching { receiptPipeline.recordReceiptWithRetry(request) }.getOrNull() else null
             if (receipt != null) {
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
-                runCatching { repository.saveReceiptHistory(reconciled) }
-                if (reconciled.status != "pending" && reconciled.status != "expired") {
+                val historySaved = runCatching { repository.saveReceiptHistory(reconciled) }.isSuccess
+                if (historySaved && reconciled.status != "pending" && reconciled.status != "expired") {
                     repository.clearPendingRecovery(request.signature)
                 }
             }

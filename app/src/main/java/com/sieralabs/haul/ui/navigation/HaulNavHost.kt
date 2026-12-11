@@ -104,6 +104,7 @@ fun HaulNavHost(
     onLoadGenesis: () -> Unit,
     onLoadSkr: () -> Unit,
     onOpenHistoricalReceipt: (ReceiptDto) -> Unit = {},
+    onClearReceipt: () -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -291,6 +292,7 @@ fun HaulNavHost(
                     ReceiptScreen(
                         state = state,
                         onDone = {
+                            onClearReceipt()
                             navController.navigate(Routes.Inbox) {
                                 popUpTo(Routes.Inbox) { inclusive = true }
                             }

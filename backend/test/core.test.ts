@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import dotenv from 'dotenv';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PublicKey, Keypair } from '@solana/web3.js';
 import { decodeTokenAccountData } from '../src/services/solana.js';
 import { HaulDatabase } from '../src/db/database.js';
 import { extractInboundEvents } from '../src/clients/helius.js';
 import { ActionService } from '../src/services/actions.js';
+import { JupiterClient } from '../src/clients/jupiter.js';
+import { loadConfig } from '../src/config.js';
 import { attributeRewardAcrossEpochs, extractMarketChartPrices, priceAtOrBefore, SKR_EPOCH_SECONDS } from '../src/services/skrAttribution.js';
 
 function tokenAccountBuffer(owner: PublicKey, mint: PublicKey, amount: bigint, closeAuthority?: PublicKey): Buffer {
@@ -18,6 +22,45 @@ function tokenAccountBuffer(owner: PublicKey, mint: PublicKey, amount: bigint, c
   }
   return data;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('environment template', () => {
+  it('parses into a startup-valid configuration after required keys are filled', () => {
+    const env = dotenv.parse(readFileSync(new URL('../../.env.example', import.meta.url)));
+    env.COINGECKO_API_KEY = 'test-coingecko-key';
+    env.HELIUS_API_KEY = 'test-helius-key';
+    const config = loadConfig(env);
+    expect(config.DATABASE_PATH).toBe('./data/haul.db');
+    expect(config.TRUST_PROXY_CIDRS).toContain('172.18.0.0/16');
+  });
+});
+
+describe('Jupiter quote parsing', () => {
+  it('converts the API price-impact ratio into percent points once', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      inAmount: '1000000',
+      outAmount: '2000000',
+      otherAmountThreshold: '1990000',
+      priceImpactPct: 0.05,
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const client = new JupiterClient({ API_TIMEOUT_MS: 1000 } as never);
+    const quote = await client.quoteExactIn('input-mint', '1000000');
+    expect(quote?.priceImpactPct).toBeCloseTo(5);
+  });
+
+  it('preserves a missing price impact as null', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      inAmount: '1000000',
+      outAmount: '2000000',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const client = new JupiterClient({ API_TIMEOUT_MS: 1000 } as never);
+    const quote = await client.quoteExactIn('input-mint', '1000000');
+    expect(quote?.priceImpactPct).toBeNull();
+  });
+});
 
 describe('token account decoding', () => {
   it('decodes owner, mint, amount, state, and close authority from the canonical layout', () => {

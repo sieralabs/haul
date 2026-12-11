@@ -148,10 +148,22 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                 else -> Icons.Filled.Schedule
             }
             val heroHeadline = when {
+                isFailed && isSell -> "Sale failed"
+                isFailed -> "Cleanup failed"
                 receipt.confirmedNetSol != null && isSell -> formatSolSigned(receipt.confirmedNetSol)
                 receipt.confirmedNetSol != null -> "${formatSolSigned(receipt.confirmedNetSol)} Reclaimed"
                 receipt.confirmedNetLamports != null -> "${formatSolSigned(receipt.confirmedNetLamports / 1_000_000_000.0)} Reclaimed"
                 else -> "Awaiting Confirmation"
+            }
+            val closureCountLabel = when {
+                isConfirmed -> "Closed"
+                isFailed -> "Verified"
+                else -> "Requested"
+            }
+            val closureListLabel = when {
+                isConfirmed -> "CLOSED ACCOUNTS"
+                isFailed -> "VERIFIED CLOSED ACCOUNTS"
+                else -> "REQUESTED ACCOUNTS (UNVERIFIED)"
             }
 
             // Hero Metallic Receipt Card
@@ -224,7 +236,7 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                                     modifier = Modifier.weight(1.1f),
                                 )
                                 MetricTile(
-                                    label = if (isConfirmed) "Closed" else "Reported",
+                                    label = closureCountLabel,
                                     value = "${receipt.accountsClosed.size}",
                                     caption = "accounts",
                                     accent = TextPrimary,
@@ -309,7 +321,7 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
 
                     if (receipt.accountsClosed.isNotEmpty()) {
                         HorizontalDivider(color = MetallicBorderSubtle)
-                        Text("CLOSED ACCOUNTS", style = MaterialTheme.typography.labelSmall, color = TextMuted, letterSpacing = 0.8.sp)
+                        Text(closureListLabel, style = MaterialTheme.typography.labelSmall, color = TextMuted, letterSpacing = 0.8.sp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             receipt.accountsClosed.take(8).forEach { acct ->
                                 GlowBadge(shortAddress(acct), SolanaEmerald)

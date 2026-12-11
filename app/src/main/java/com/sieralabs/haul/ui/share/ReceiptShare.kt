@@ -48,6 +48,18 @@ private fun heroAmountText(receipt: ReceiptDto): String {
     return "$sign${String.format(Locale.US, "%.6f SOL", netSol)}"
 }
 
+private fun closuresLabel(receipt: ReceiptDto): String = when (receipt.status) {
+    "confirmed" -> "closed"
+    "failed" -> "verified closures"
+    else -> "requested closures"
+}
+
+private fun closuresMetricLabel(receipt: ReceiptDto): String = when (receipt.status) {
+    "confirmed" -> "Accounts Closed"
+    "failed" -> "Verified Closures"
+    else -> "Requested Closures"
+}
+
 private fun drawPill(canvas: Canvas, text: String, x: Float, y: Float, color: Int, monoBold: Typeface) {
     val paint = textPaint(color, 24f, monoBold)
     val width = paint.measureText(text) + 46f
@@ -191,7 +203,11 @@ fun renderReceiptBitmap(context: Context, receipt: ReceiptDto): Bitmap {
     canvas.drawRoundRect(heroPanel, 30f, 30f, heroPanelFill)
     canvas.drawRoundRect(heroPanel, 30f, 30f, heroPanelBorder)
 
-    val heroLabel = if (isSale) "NET SWAP RESULT" else "SOL RECLAIMED"
+    val heroLabel = when {
+        receipt.status == "failed" -> "NET WALLET DELTA"
+        isSale -> "NET SWAP RESULT"
+        else -> "SOL RECLAIMED"
+    }
     canvas.drawText(heroLabel, 144f, 404f, textPaint(textMuted, 22f, bodyBold))
     canvas.drawText(heroAmountText(receipt), 144f, 496f, textPaint(statusColor, 82f, monoBold))
 
@@ -200,7 +216,7 @@ fun renderReceiptBitmap(context: Context, receipt: ReceiptDto): Bitmap {
     canvas.drawLine(110f, 594f, RECEIPT_CARD_WIDTH - 110f, 594f, dividerPaint)
 
     drawMetric(canvas, "Fee Paid", receipt.feeLamports?.let { solText(it) } ?: "—", 110f, 662f, amber, bodyBold, monoBold)
-    drawMetric(canvas, "Accounts Closed", receipt.accountsClosed.size.toString(), 570f, 662f, textPrimary, bodyBold, monoBold)
+    drawMetric(canvas, closuresMetricLabel(receipt), receipt.accountsClosed.size.toString(), 570f, 662f, textPrimary, bodyBold, monoBold)
     drawMetric(canvas, "Retained Assets", receipt.retainedHoldings.size.toString(), 110f, 796f, textPrimary, bodyBold, monoBold)
     drawMetric(canvas, "Action", receipt.action.replace('-', ' ').uppercase(), 570f, 796f, emerald, bodyBold, monoBold)
 
@@ -252,7 +268,7 @@ private fun shareReceiptImageOrThrow(context: Context, receipt: ReceiptDto) {
     bitmap.recycle()
 
     val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-    val summary = "${heroAmountText(receipt)} (${receipt.accountsClosed.size} closed, ${receipt.retainedHoldings.size} retained)"
+    val summary = "${heroAmountText(receipt)} (${receipt.accountsClosed.size} ${closuresLabel(receipt)}, ${receipt.retainedHoldings.size} retained)"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -267,7 +283,7 @@ private fun shareReceiptImageOrThrow(context: Context, receipt: ReceiptDto) {
 }
 
 private fun shareReceiptText(context: Context, receipt: ReceiptDto) {
-    val summary = "${heroAmountText(receipt)} (${receipt.accountsClosed.size} closed)"
+    val summary = "${heroAmountText(receipt)} (${receipt.accountsClosed.size} ${closuresLabel(receipt)})"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(

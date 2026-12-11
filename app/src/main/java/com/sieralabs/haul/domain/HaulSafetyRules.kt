@@ -175,8 +175,10 @@ object HaulSafetyRules {
     /**
      * Sums confirmed positive SOL reclaimed across local Room receipt history.
      */
-    fun allTimeReclaimedLamports(receipts: List<ReceiptDto>): Long =
+    fun allTimeReclaimedLamports(receipts: List<ReceiptDto>, network: String? = null, walletAddress: String? = null): Long =
         receipts
+            .filter { network == null || it.network == network }
+            .filter { walletAddress == null || it.walletAddress == walletAddress }
             .filter { it.status == "confirmed" && it.action == "burn-close" }
             .sumOf { receipt ->
                 val net = receipt.confirmedNetLamports
@@ -185,8 +187,10 @@ object HaulSafetyRules {
                 net.coerceAtLeast(0L)
             }
 
-    fun allTimeAccountsClosed(receipts: List<ReceiptDto>): Int =
+    fun allTimeAccountsClosed(receipts: List<ReceiptDto>, network: String? = null, walletAddress: String? = null): Int =
         receipts
+            .filter { network == null || it.network == network }
+            .filter { walletAddress == null || it.walletAddress == walletAddress }
             .filter { it.status == "confirmed" }
             .sumOf { it.accountsClosed.size }
 

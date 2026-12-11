@@ -88,7 +88,7 @@ fun WatchScreen(
     fun triggerLiveArrivalPreview() {
         val sampleToken = state.inventory?.accounts?.firstOrNull()
         val targetOwner = state.activeAddress ?: HaulSafetyRules.MAINNET_DEMO_WALLET
-        val targetAccount = sampleToken?.tokenAccount ?: "selection"
+        val targetAccount = sampleToken?.tokenAccount ?: "preview"
         val symbol = sampleToken?.symbol ?: "Token"
         val rentSol = sampleToken?.let { "${formatSol(it.lamports)} SOL" } ?: "0.002039 SOL"
 
@@ -98,11 +98,18 @@ fun WatchScreen(
             count = 1,
             owner = targetOwner,
             network = state.network,
-            titleOverride = "New Seeker Arrival • $symbol",
-            bodyOverride = "Locked rent $rentSol • Tap Keep, Sell, or Burn + Reclaim. Data by CoinGecko API.",
+            titleOverride = if (sampleToken == null) "Haul Arrival Alerts" else "New Seeker Arrival • $symbol",
+            bodyOverride = if (sampleToken == null) {
+                "Load a wallet inventory to preview Keep, Sell, and Burn + Reclaim action links. Data by CoinGecko API."
+            } else {
+                "Locked rent $rentSol • Tap Keep, Sell, or Burn + Reclaim. Data by CoinGecko API."
+            },
+            includeActions = sampleToken != null,
         )
-        notificationStatus = if (posted) {
+        notificationStatus = if (posted && sampleToken != null) {
             "Live arrival notification sent — pull down your notification shade to test Keep / Sell / Burn + Reclaim deep-links."
+        } else if (posted) {
+            "Read-only notification preview sent. Load an inventory first to enable action deep-links."
         } else {
             "Enable notifications for Haul in Android settings to preview arrival alerts."
         }

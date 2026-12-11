@@ -163,9 +163,10 @@ fun SkrScreen(
                     )
                 }
                 else -> {
-                    val totalSkr = (skr.liquid.skr + skr.staking.currentSkr).coerceAtLeast(0.0)
+                    val totalSkr = (skr.liquid.skr + skr.staking.currentSkr + skr.staking.unstakingSkr).coerceAtLeast(0.0)
                     val liquidFraction = if (totalSkr > 0.0) (skr.liquid.skr / totalSkr).toFloat().coerceIn(0f, 1f) else 0.5f
                     val stakedFraction = if (totalSkr > 0.0) (skr.staking.currentSkr / totalSkr).toFloat().coerceIn(0f, 1f) else 0.5f
+                    val cooldownFraction = if (totalSkr > 0.0) (skr.staking.unstakingSkr / totalSkr).toFloat().coerceIn(0f, 1f) else 0f
 
                     // Liquid vs Staked Split Card
                     item {
@@ -220,6 +221,14 @@ fun SkrScreen(
                                                     .background(WarmAmber),
                                             )
                                         }
+                                        if (cooldownFraction > 0.01f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxHeight()
+                                                    .weight(cooldownFraction.coerceAtLeast(0.02f))
+                                                    .background(TitaniumSky),
+                                            )
+                                        }
                                     }
                                 }
                                 Row(
@@ -234,6 +243,12 @@ fun SkrScreen(
                                         label = "Staked ${String.format(Locale.US, "%.0f%%", stakedFraction * 100f)}",
                                         color = WarmAmber,
                                     )
+                                    if (skr.staking.unstakingSkr > 0.0) {
+                                        LegendDot(
+                                            label = "Cooldown ${String.format(Locale.US, "%.0f%%", cooldownFraction * 100f)}",
+                                            color = TitaniumSky,
+                                        )
+                                    }
                                 }
                             }
 
@@ -495,9 +510,8 @@ private fun DatedYieldAttributionChart(epochs: List<SkrEpochDto>) {
     val haptic = LocalHapticFeedback.current
     var selectedIndex by remember(epochs) { mutableIntStateOf((epochs.size - 1).coerceAtLeast(0)) }
     val selectedEpoch = epochs.getOrNull(selectedIndex)
-    val values = epochs.map { it.usdValue ?: it.rewardSkr }
+    val values = epochs.map { it.rewardSkr }
     val maxVal = (values.maxOrNull() ?: 0.0).coerceAtLeast(0.0001)
-    val usesUsd = epochs.any { it.usdValue != null }
 
     Column(
         modifier = Modifier
@@ -514,7 +528,7 @@ private fun DatedYieldAttributionChart(epochs: List<SkrEpochDto>) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (usesUsd) "DATED USD ATTRIBUTION CHART" else "EPOCH SKR YIELD CHART",
+                "EPOCH SKR YIELD CHART",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
                 letterSpacing = 0.9.sp,
@@ -590,7 +604,7 @@ private fun DatedYieldAttributionChart(epochs: List<SkrEpochDto>) {
 
             epochs.forEachIndexed { index, epoch ->
                 val isSelected = index == selectedIndex
-                val metric = epoch.usdValue ?: epoch.rewardSkr
+                val metric = epoch.rewardSkr
                 val heightRatio = (metric / maxVal).toFloat().coerceIn(0.08f, 1f)
                 val barHeight = (baselineY - 12.dp.toPx()) * heightRatio
                 val x = index * (barWidth + gap)

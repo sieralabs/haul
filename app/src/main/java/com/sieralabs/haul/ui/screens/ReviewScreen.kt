@@ -68,7 +68,6 @@ import com.sieralabs.haul.ui.components.ScreenEyebrow
 import com.sieralabs.haul.ui.components.ScreenTitle
 import com.sieralabs.haul.ui.components.ShimmerTokenCardSkeleton
 import com.sieralabs.haul.ui.components.formatLamports
-import com.sieralabs.haul.ui.components.formatSol
 import com.sieralabs.haul.ui.components.formatSolPrecision
 import com.sieralabs.haul.ui.components.shortAddress
 import com.sieralabs.haul.ui.theme.CoralCrimson
@@ -85,6 +84,12 @@ import com.sieralabs.haul.ui.theme.TitaniumElevated
 import com.sieralabs.haul.ui.theme.TitaniumSky
 import com.sieralabs.haul.ui.theme.WarmAmber
 import java.util.Locale
+
+private fun formatRawSolExact(raw: String?): String {
+    val lamports = raw?.toLongOrNull() ?: return "Unavailable"
+    val amount = String.format(Locale.US, "%.9f", lamports / 1_000_000_000.0).trimEnd('0').trimEnd('.')
+    return "${if (amount.isEmpty()) "0" else amount} SOL"
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -283,7 +288,7 @@ fun ReviewScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "ATA ${shortAddress(item.tokenAccount)}",
+                                "${if (tokenMeta?.isAssociatedTokenAccount == true) "ATA" else "Token account"} ${shortAddress(item.tokenAccount)}",
                                 style = HaulMonoStyles.Label,
                                 color = TextMuted,
                             )
@@ -463,13 +468,13 @@ fun ReviewScreen(
                         MetricTile("Input Raw", preparation.quote.inAmountRaw, accent = TextPrimary, modifier = Modifier.weight(1f))
                         MetricTile(
                             "Quoted Out",
-                            "${formatSol(preparation.quote.outAmountRaw.toLongOrNull() ?: 0)} SOL",
+                            formatRawSolExact(preparation.quote.outAmountRaw),
                             accent = TitaniumSky,
                             modifier = Modifier.weight(1f),
                         )
                         MetricTile(
                             "Min Received",
-                            "${formatSol(preparation.quote.minimumReceivedRaw.toLongOrNull() ?: 0)} SOL",
+                            formatRawSolExact(preparation.quote.minimumReceivedRaw),
                             accent = SolanaEmerald,
                             modifier = Modifier.weight(1f),
                         )

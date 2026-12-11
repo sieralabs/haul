@@ -33,9 +33,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -97,9 +100,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            repository.receiptHistory.collect { history ->
-                _uiState.update { it.copy(receiptHistory = history) }
-            }
+            _uiState
+                .map { it.activeAddress to it.network }
+                .distinctUntilChanged()
+                .collectLatest { (address, network) ->
+                    if (address == null) {
+                        _uiState.update {
+                            it.copy(
+                                receiptHistory = emptyList(),
+                                allTimeReclaimedLamports = 0L,
+                                allTimeAccountsClosed = 0,
+                            )
+                        }
+                    } else {
+                        combine(
+                            repository.receiptHistory(address, network),
+                            repository.receiptLedgerTotals(address, network),
+                        ) { history, totals -> history to totals }.collect { (history, totals) ->
+                            _uiState.update {
+                                it.copy(
+                                    receiptHistory = history,
+                                    allTimeReclaimedLamports = totals.reclaimedLamports,
+                                    allTimeAccountsClosed = totals.accountsClosed,
+                                )
+                            }
+                        }
+                    }
+                }
         }
         viewModelScope.launch { seekerConnect.restore() }
     }
@@ -360,6 +387,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         receiptMutexes.getOrPut(signature) { Mutex() }
     }
 
+    private fun shouldDisplayReceipt(signature: String): Boolean {
+        val state = _uiState.value
+        val selectedSignature = state.receiptReviewSignature ?: state.receipt?.signature
+        return selectedSignature == null || selectedSignature == signature
+    }
+
+    private suspend fun persistReceiptAndMaintainRecovery(receipt: ReceiptDto, request: ReceiptRequest): Boolean {
+        val historySaved = runCatching { repository.saveReceiptHistory(receipt) }.isSuccess
+        if (receipt.status != "pending" && receipt.status != "expired") {
+            if (historySaved) {
+                repository.clearPendingRecovery(request.signature)
+                recoveryBackoffAttempts.remove(request.signature)
+            } else {
+                scheduleReceiptRecovery(request)
+            }
+        }
+        return historySaved
+    }
+
     fun executeBurnPlan(host: ComponentActivity) = host.lifecycleScope.launch {
         val state = _uiState.value
         val plan = state.burnPlan ?: return@launch
@@ -385,12 +431,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!submissionAccepted) throw IOException("Transaction expired before its first broadcast. Prepare and sign a fresh cleanup transaction.")
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
-                runCatching { repository.saveReceiptHistory(reconciled) }
-                if (reconciled.status != "pending" && reconciled.status != "expired") {
-                    repository.clearPendingRecovery(signature)
-                }
+                persistReceiptAndMaintainRecovery(reconciled, request)
                 if (isCurrentScope(generation, key)) {
-                    _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    if (shouldDisplayReceipt(signature)) {
+                        _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    }
                     refreshInventory().join()
                 }
                 when (reconciled.status) {
@@ -427,12 +472,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!submissionAccepted) throw IOException("Transaction expired before its first broadcast. Prepare and sign a fresh sell transaction.")
                 val receipt = receiptPipeline.recordReceiptWithRetry(request)
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
-                runCatching { repository.saveReceiptHistory(reconciled) }
-                if (reconciled.status != "pending" && reconciled.status != "expired") {
-                    repository.clearPendingRecovery(signature)
-                }
+                persistReceiptAndMaintainRecovery(reconciled, request)
                 if (isCurrentScope(generation, key)) {
-                    _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    if (shouldDisplayReceipt(signature)) {
+                        _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") signature else null) }
+                    }
                     refreshInventory().join()
                 }
                 when (reconciled.status) {
@@ -471,7 +515,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearReviewPlans() = _uiState.update { it.copy(burnPlan = null, sellPreparation = null, receiptReviewSignature = null) }
 
-    fun openHistoricalReceipt(receipt: ReceiptDto) = _uiState.update { it.copy(receipt = receipt) }
+    fun openHistoricalReceipt(receipt: ReceiptDto) = _uiState.update {
+        it.copy(receipt = receipt, receiptReviewSignature = receipt.signature)
+    }
 
     fun clearReceipt() = _uiState.update { it.copy(receipt = null, receiptReviewSignature = null) }
 
@@ -518,15 +564,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (receipt != null) {
                     val reconciled = receiptPipeline.reconcileReceipt(receipt)
-                    runCatching { repository.saveReceiptHistory(reconciled) }
-                    if (reconciled.status != "pending" && reconciled.status != "expired") {
-                        repository.clearPendingRecovery(request.signature)
-                        recoveryBackoffAttempts.remove(request.signature)
-                    } else {
+                    persistReceiptAndMaintainRecovery(reconciled, request)
+                    if (reconciled.status == "pending" || reconciled.status == "expired") {
                         scheduleReceiptRecovery(request)
                     }
                     val state = _uiState.value
-                    if (state.connectedAddress == request.owner && state.network == request.network) {
+                    if (state.connectedAddress == request.owner && state.network == request.network && shouldDisplayReceipt(request.signature)) {
                         _uiState.update { it.copy(receipt = reconciled, pendingReceiptSignature = if (reconciled.status == "pending") request.signature else null) }
                     }
                 }
