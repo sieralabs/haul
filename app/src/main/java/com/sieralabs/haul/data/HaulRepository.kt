@@ -139,10 +139,11 @@ class HaulRepository(
         }
     }
 
-    suspend fun saveReceiptHistory(receipt: ReceiptDto) {
+    suspend fun saveReceiptHistory(receipt: ReceiptDto): ReceiptDto {
         val entity = receiptEntity(receipt)
         persistReceiptBackup(receipt)
-        db.receiptHistory().upsert(entity)
+        val acceptedEntity = db.receiptHistory().upsert(entity)
+        return runCatching { json.decodeFromString(ReceiptDto.serializer(), acceptedEntity.payloadJson) }.getOrDefault(receipt)
     }
 
     suspend fun setWatchAddress(address: String?) {

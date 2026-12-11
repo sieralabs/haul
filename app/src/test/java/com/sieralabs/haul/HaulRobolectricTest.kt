@@ -172,7 +172,9 @@ class HaulRobolectricTest {
             val firstRepository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), firstDb)
             val confirmed = receiptDto("BackupSig", status = "confirmed", confirmedNetLamports = 500L)
             firstRepository.saveReceiptHistory(confirmed)
-            firstRepository.saveReceiptHistory(receiptDto("BackupSig", status = "pending", confirmedNetLamports = null))
+            val accepted = firstRepository.saveReceiptHistory(receiptDto("BackupSig", status = "pending", confirmedNetLamports = null))
+            assertEquals("confirmed", accepted.status)
+            assertEquals(500L, accepted.confirmedNetLamports)
         } finally {
             firstDb.close()
         }

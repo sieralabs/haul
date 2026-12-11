@@ -86,7 +86,7 @@ abstract class ReceiptHistoryDao {
     ): Int
 
     @Transaction
-    open suspend fun upsert(receipt: ReceiptHistoryEntity) {
+    open suspend fun upsert(receipt: ReceiptHistoryEntity): ReceiptHistoryEntity {
         insertIgnoring(receipt)
         updatePreservingTerminal(
             signature = receipt.signature,
@@ -99,6 +99,7 @@ abstract class ReceiptHistoryDao {
             payloadJson = receipt.payloadJson,
             recordedAtMillis = receipt.recordedAtMillis,
         )
+        return requireNotNull(get(receipt.signature))
     }
 
     @Query("SELECT * FROM receipt_history WHERE walletAddress = :walletAddress AND network = :network ORDER BY recordedAtMillis DESC")

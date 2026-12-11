@@ -220,6 +220,7 @@ npm --workspace backend test
 npm --workspace backend run build
 
 # APK credential-pattern audit
+./gradlew assembleDebug
 bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
