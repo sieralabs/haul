@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAUL — Institutional Seeker Vault Inbox for Solana Mobile</title>
+  <meta name="description" content="Reclaim SOL rent, separate real liquidity from spam, and manage Solana Seeker token arrivals with zero blind signing and zero API keys on device. Download the signed Android APK." />
+  <meta property="og:title" content="HAUL — Seeker Vault Inbox for Solana Mobile" />
+  <meta property="og:description" content="Price inbound Solana tokens with CoinGecko telemetry, simulate before signing, and Keep, Sell, or Burn + Reclaim rent in one native Seeker MWA flow." />
+  <meta property="og:image" content="assets/haul-emblem.jpg" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#090C12" />
+  <link rel="icon" type="image/jpeg" href="assets/haul-emblem.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grid-backdrop" aria-hidden="true"></div>
+
+  <!-- ================= NAVBAR ================= -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Haul Home">
+        <img src="assets/haul-emblem.jpg" alt="Haul Enterprise Emblem" class="brand-emblem" />
+        <span class="brand-wordmark">
+          <span class="brand-name">HAUL</span>
+          <span class="brand-sub">Seeker Vault Inbox</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="Primary Navigation">
+        <a href="#calculator">Rent Estimator</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#architecture">Zero-Trust</a>
+        <a href="#business">Ecosystem</a>
+        <a href="#download">Install</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="status-pill" id="backendStatusPill" title="Production Backend Telemetry">
+          <span class="status-dot" id="backendStatusDot"></span>
+          <span id="backendStatusText">MAINNET PROXY READY</span>
+        </div>
+        <a
+          href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"
+          class="btn btn-primary btn-sm"
+          download
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download APK
+        </a>
+        <button class="mobile-toggle" id="mobileToggle" aria-label="Toggle Menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="17" x2="21" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ================= HERO ================= -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">
+            <span class="status-dot"></span>
+            Solana Mobile • Seeker Native Android
+          </div>
+          <h1 class="hero-title">
+            Reclaim Every Lamport.<br />
+            <span class="accent">Zero Blind Signing.</span>
+          </h1>
+          <p class="hero-lead">
+            The institutional-grade wallet inbox engineered for Solana Seeker. Price every inbound token with live CoinGecko telemetry, strictly separate market mark from real liquidity, and <strong>Keep</strong>, <strong>Sell</strong>, or <strong>Burn + Reclaim</strong> rent in one wallet-verified MWA flow.
+          </p>
+
+          <div class="hero-cta-row">
+            <a
+              href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"
+              class="btn btn-primary"
+              download
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download Signed APK (v0.4)
+            </a>
+            <a
+              href="https://github.com/sieralabs/haul/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-secondary"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+              GitHub Releases &amp; Source
+            </a>
+          </div>
+
+          <div class="download-meta">
+            <span>Android 8.0+ (API 26+)</span>
+            <span class="meta-sep">•</span>
+            <span>SPL + Token-2022</span>
+            <span class="meta-sep">•</span>
+            <span>0% Platform Fee</span>
+            <span class="meta-sep">•</span>
+            <span>Data by CoinGecko API</span>
+          </div>
+        </div>
+
+        <!-- Interactive Seeker Phone Preview -->
+        <div class="device-stage">
+          <div class="device-aura" aria-hidden="true"></div>
+
+          <div class="device-tabs" role="tablist" aria-label="Interactive App Preview">
+            <button class="device-tab active" role="tab" aria-selected="true" data-panel="inbox">01 Inbox</button>
+            <button class="device-tab" role="tab" aria-selected="false" data-panel="review">02 Pre-Sign</button>
+            <button class="device-tab" role="tab" aria-selected="false" data-panel="receipt">03 Receipt</button>
+          </div>
+
+          <div class="seeker-frame">
+            <div class="seeker-screen">
+              <div class="phone-status">
+                <span>9:41</span>
+                <span class="phone-notch" aria-hidden="true"></span>
+                <span style="color: var(--emerald);">SEEKER 5G</span>
+              </div>
+
+              <!-- PANEL 1: INBOX -->
+              <div class="phone-panel active" id="panel-inbox">
+                <div class="mini-hero-card">
+                  <div class="mini-row">
+                    <span class="mini-badge emerald">● SEEKER CONNECTED</span>
+                    <span class="mini-badge sky">MAINNET</span>
+                  </div>
+                  <div class="mini-sol">+0.024471 SOL</div>
+                  <div class="mini-sub">12 cleanable token accounts • 1-tap rent sweep ready</div>
+                </div>
+
+                <div class="mini-token-card">
+                  <div class="mini-row">
+                    <div>
+                      <strong style="font-size: 0.9rem;">BONKDROP</strong>
+                      <div class="mono" style="font-size: 0.66rem; color: var(--text-muted);">SPL • 18,400.00 • Rent 0.002039 SOL</div>
+                    </div>
+                    <span class="mini-badge emerald">GT 84</span>
+                  </div>
+                  <div class="mini-3num">
+                    <div>
+                      <div class="mini-metric-label">Market Mark</div>
+                      <div class="mini-metric-val">$14.82</div>
+                    </div>
+                    <div>
+                      <div class="mini-metric-label">Pool Depth</div>
+                      <div class="mini-metric-val" style="color: var(--sky);">$412.6K</div>
+                    </div>
+                    <div>
+                      <div class="mini-metric-label">Jupiter Out</div>
+                      <div class="mini-metric-val" style="color: var(--emerald);">0.0981 SOL</div>
+                    </div>
+                  </div>
+                  <div class="mini-actions">
+                    <span class="mini-btn keep">KEEP</span>
+                    <span class="mini-btn sell">SELL</span>
+                    <span class="mini-btn burn">BURN</span>
+                  </div>
+                </div>
+
+                <div class="mini-token-card">
+                  <div class="mini-row">
+                    <div>
+                      <strong style="font-size: 0.9rem;">CLAIM-AIRDROP.IO</strong>
+                      <div class="mono" style="font-size: 0.66rem; color: var(--text-muted);">Token-2022 • Rent 0.002039 SOL</div>
+                    </div>
+                    <span class="mini-badge crimson">HONEYPOT</span>
+                  </div>
+                  <div class="mini-3num">
+                    <div>
+                      <div class="mini-metric-label">Market Mark</div>
+                      <div class="mini-metric-val">$0.00</div>
+                    </div>
+                    <div>
+                      <div class="mini-metric-label">Pool Depth</div>
+                      <div class="mini-metric-val" style="color: var(--crimson);">$18</div>
+                    </div>
+                    <div>
+                      <div class="mini-metric-label">Jupiter Out</div>
+                      <div class="mini-metric-val" style="color: var(--text-muted);">No Route</div>
+                    </div>
+                  </div>
+                  <div class="mini-actions">
+                    <span class="mini-btn keep">KEEP</span>
+                    <span class="mini-btn sell disabled">NO ROUTE</span>
+                    <span class="mini-btn burn">BURN + SOL</span>
+                  </div>
+                </div>
+
+                <div class="mini-footer">
+                  <span>Data by CoinGecko API</span>
+                  <span>No auto-burn fallback</span>
+                </div>
+              </div>
+
+              <!-- PANEL 2: PRE-SIGN REVIEW -->
+              <div class="phone-panel" id="panel-review">
+                <div class="mini-hero-card">
+                  <div class="mini-row">
+                    <span class="mini-badge amber">PRE-SIGN SIMULATION</span>
+                    <span class="mini-badge emerald">PASSED</span>
+                  </div>
+                  <div class="mini-sol">+0.012230 SOL</div>
+                  <div class="mini-sub">Expected net returned after 0.000005 SOL network fee</div>
+                </div>
+
+                <div class="mini-token-card">
+                  <div class="mini-row" style="font-size: 0.78rem;">
+                    <span>Accounts to Close</span>
+                    <span class="mono" style="color: var(--text-primary); font-weight: 700;">6 (4 SPL • 2 T-2022)</span>
+                  </div>
+                  <div class="mini-row" style="font-size: 0.78rem;">
+                    <span>Gross Rent Reclaimed</span>
+                    <span class="mono" style="color: var(--emerald); font-weight: 700;">+12,235,680 lamports</span>
+                  </div>
+                  <div class="mini-row" style="font-size: 0.78rem;">
+                    <span>Exact Quoted Network Fee</span>
+                    <span class="mono" style="color: var(--amber); font-weight: 700;">5,000 lamports</span>
+                  </div>
+                  <div class="mini-row" style="font-size: 0.78rem;">
+                    <span>Protected &amp; Retained</span>
+                    <span class="mono" style="color: var(--sky); font-weight: 700;">wSOL, SKR, SGT, NFTs</span>
+                  </div>
+                </div>
+
+                <div class="mini-token-card" style="border-color: rgba(20, 241, 149, 0.35);">
+                  <div style="font-size: 0.74rem; color: var(--text-secondary);">
+                    ☑ Verified itemized accounts, exact fee, and expected net SOL before opening Seeker Seed Vault.
+                  </div>
+                  <div class="mini-btn sell" style="padding: 11px; font-size: 0.76rem; background: var(--emerald); color: #04130c;">
+                    APPROVE &amp; SIGN VIA MWA
+                  </div>
+                </div>
+
+                <div class="mini-footer">
+                  <span>Local MWA Signing Only</span>
+                  <span>Zero keys on server</span>
+                </div>
+              </div>
+
+              <!-- PANEL 3: RECEIPT -->
+              <div class="phone-panel" id="panel-receipt">
+                <div class="mini-hero-card" style="border-color: rgba(20, 241, 149, 0.52); text-align: center;">
+                  <span class="mini-badge emerald">✓ ONCHAIN CONFIRMED</span>
+                  <div class="mini-sol" style="font-size: 1.72rem; margin-top: 12px;">+0.000749 SOL</div>
+                  <div class="mini-sub">Reconciled from confirmed post-tx balance</div>
+                </div>
+
+                <div class="mini-token-card">
+                  <div class="mini-row" style="font-size: 0.77rem;">
+                    <span style="color: var(--text-secondary);">Accounts Closed</span>
+                    <span class="mono" style="font-weight: 700;">1 SPL Token Account</span>
+                  </div>
+                  <div class="mini-row" style="font-size: 0.77rem;">
+                    <span style="color: var(--text-secondary);">Confirmed Fee Paid</span>
+                    <span class="mono" style="color: var(--amber); font-weight: 700;">5,000 lamports</span>
+                  </div>
+                  <div class="mini-row" style="font-size: 0.77rem;">
+                    <span style="color: var(--text-secondary);">Verified Tx Signature</span>
+                    <span class="mono" style="color: var(--sky);">eET5EU…CEpdh ↗</span>
+                  </div>
+                </div>
+
+                <div class="mini-token-card">
+                  <div style="font-size: 0.74rem; color: var(--text-secondary);">
+                    Saved to permanent Room Receipt Ledger. Export a crisp 1080×1350 PNG card to X or Telegram.
+                  </div>
+                  <div class="mini-btn sell" style="padding: 10px; font-size: 0.74rem;">
+                    SHARE 1080×1350 RECEIPT PNG
+                  </div>
+                </div>
+
+                <div class="mini-footer">
+                  <span>Data by CoinGecko API</span>
+                  <span>Haul Seeker Edition</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= INSTITUTIONAL PROOF STRIP ================= -->
+    <section class="proof-strip" aria-label="Security and Integrity Metrics">
+      <div class="container proof-grid">
+        <div class="proof-item">
+          <strong class="emerald">0</strong>
+          <span>Private Keys on Backend</span>
+        </div>
+        <div class="proof-item">
+          <strong class="emerald">0</strong>
+          <span>API Keys Shipped in APK</span>
+        </div>
+        <div class="proof-item">
+          <strong>3</strong>
+          <span>Separated Valuation Signals</span>
+        </div>
+        <div class="proof-item">
+          <strong>12</strong>
+          <span>Max Accounts per Simulated Batch</span>
+        </div>
+        <div class="proof-item">
+          <strong class="emerald">100%</strong>
+          <span>Post-Tx Reconciled Receipts</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RENT RECLAIM CALCULATOR ================= -->
+    <section class="section" id="calculator">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Interactive Rent Estimator</span>
+          <h2 class="section-title">See how much SOL sits trapped in dormant token accounts.</h2>
+          <p class="section-desc">
+            Every empty or spam SPL / Token-2022 account locks ~0.00203928 SOL in rent exemption. Slide below to calculate your exact reclaimable SOL after bounded 12-account batch network fees.
+          </p>
+        </div>
+
+        <div class="calc-card reveal">
+          <div class="calc-grid">
+            <div>
+              <div class="slider-header">
+                <label for="accountSlider" style="font-weight: 600; color: var(--text-secondary);">
+                  Cleanable Token Accounts
+                </label>
+                <span class="slider-count"><span id="accountCount">24</span> <span style="font-size: 0.9rem; color: var(--text-muted); font-weight: 500;">accounts</span></span>
+              </div>
+
+              <input
+                type="range"
+                id="accountSlider"
+                class="range-slider"
+                min="1"
+                max="250"
+                value="24"
+                aria-label="Number of cleanable Solana token accounts"
+              />
+
+              <div class="calc-presets" aria-label="Quick wallet presets">
+                <button type="button" class="preset-chip" data-accounts="5">New Wallet (5)</button>
+                <button type="button" class="preset-chip active" data-accounts="24">Active Seeker (24)</button>
+                <button type="button" class="preset-chip" data-accounts="75">DeFi Trader (75)</button>
+                <button type="button" class="preset-chip" data-accounts="180">Airdrop Hunter (180)</button>
+              </div>
+            </div>
+
+            <div class="calc-output">
+              <div class="calc-net-label">Estimated Net SOL Reclaimed</div>
+              <div class="calc-net-sol" id="netSolOut">+0.048933 SOL</div>
+
+              <div class="calc-breakdown">
+                <div>
+                  <div class="calc-stat-label">Gross Rent Locked</div>
+                  <div class="calc-stat-val" id="grossSolOut">0.048943 SOL</div>
+                </div>
+                <div>
+                  <div class="calc-stat-label">Network Base Fees</div>
+                  <div class="calc-stat-val" id="feeSolOut">0.000010 SOL</div>
+                </div>
+                <div>
+                  <div class="calc-stat-label">Simulated Batches</div>
+                  <div class="calc-stat-val" id="batchCountOut">2 batches (≤12/tx)</div>
+                </div>
+                <div>
+                  <div class="calc-stat-label">Haul Launch Fee</div>
+                  <div class="calc-stat-val" style="color: var(--emerald);">0% (Free)</div>
+                </div>
+              </div>
+
+              <a
+                href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"
+                class="btn btn-primary"
+                style="width: 100%;"
+                download
+              >
+                Reclaim Yours on Android
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CAPABILITIES BENTO ================= -->
+    <section class="section" id="capabilities" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Flagship Capabilities</span>
+          <h2 class="section-title">Precision safety engineered for real onchain assets.</h2>
+          <p class="section-desc">
+            Built natively in Kotlin &amp; Jetpack Compose from Solana Mobile's official Seeker architecture—never a slow web wrapper, never conflating paper valuations with exit liquidity.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-7 reveal">
+            <div class="bento-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <h3>Strict 3-Number Valuation Separation</h3>
+            <p>
+              Scam tokens rely on fake spot prices with zero exit liquidity. Haul always renders <strong>Market Mark</strong> (balance × CoinGecko price), <strong>Pool Reserve Depth</strong>, and <strong>Jupiter Exact-Size Swap Quote</strong> as three separate metrics. If no Jupiter route exists, Sell is disabled and Haul <em>never</em> auto-selects Burn.
+            </p>
+            <div class="pill-list">
+              <span class="tag-pill safe">GT Score Meter</span>
+              <span class="tag-pill">Mint / Freeze Authority</span>
+              <span class="tag-pill">Honeypot Detection</span>
+              <span class="tag-pill">Top-Holder Concentration</span>
+              <span class="tag-pill safe">Data by CoinGecko API</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-5 reveal">
+            <div class="bento-icon amber">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Hard-Wired Asset Protection</h3>
+            <p>
+              Both the Android UI and server transaction builder strictly block bulk-burning protected holdings. Nonzero balances require explicit checked-burn approval after simulation.
+            </p>
+            <div class="pill-list">
+              <span class="tag-pill safe">wSOL Excluded</span>
+              <span class="tag-pill safe">SKR Protected</span>
+              <span class="tag-pill safe">SGT Protected</span>
+              <span class="tag-pill">NFTs Excluded</span>
+              <span class="tag-pill">Pinned Holdings Locked</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-5 reveal">
+            <div class="bento-icon sky">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+            </div>
+            <h3>Verified Seeker Genesis Lane</h3>
+            <p>
+              Separates verified Seeker Genesis Token (SGT) &amp; issuer drops from generic spam using Token-2022 group/member extensions and Sign-In With Solana (SIWS) sessions.
+            </p>
+            <img src="assets/genesis-medallion.jpg" alt="Verified Seeker Genesis Medallion" class="medallion-preview" loading="lazy" />
+          </article>
+
+          <article class="bento-card span-7 reveal">
+            <div class="bento-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15v-3"/><path d="M12 15V9"/><path d="M17 15v-6"/></svg>
+            </div>
+            <h3>SKR Position, Cooldown &amp; Dated Yield Ledger</h3>
+            <p>
+              Inspect live Liquid vs. Staked SKR splits, track 48-hour unstake cooldown windows, and tap individual bars on the interactive epoch yield chart valued with historical dated CoinGecko USD prices—never multiplying historical rewards by today's price.
+            </p>
+            <div class="pill-list">
+              <span class="tag-pill safe">Interactive Epoch Chart</span>
+              <span class="tag-pill">48h Unstake Cooldown</span>
+              <span class="tag-pill">Dated Historical USD</span>
+              <span class="tag-pill">Offline Room Cache</span>
+              <span class="tag-pill">1080×1350 Shareable PNG Receipts</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= REAL APP SCREENSHOTS GALLERY ================= -->
+    <section class="section" id="screenshots" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Live Android Build</span>
+          <h2 class="section-title">Captured directly from the native Seeker app.</h2>
+          <p class="section-desc">
+            Real Mainnet telemetry rendered in Kotlin &amp; Jetpack Compose—inspect reclaimable rent, separated CoinGecko / Jupiter evidence, verified Token-2022 Genesis tokens, and SKR yield.
+          </p>
+        </div>
+
+        <div class="shots-grid reveal">
+          <figure class="shot-card">
+            <img src="screenshots/inbox.png" alt="Haul Seeker Vault Inbox screen" loading="lazy" />
+            <figcaption>
+              <strong>Seeker Vault Inbox</strong>
+              <span>Live reclaimable SOL rent, filter chips &amp; 3-number token cards</span>
+            </figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="screenshots/evidence.png" alt="Haul Risk and Liquidity Evidence screen" loading="lazy" />
+            <figcaption>
+              <strong>Onchain Risk Evidence</strong>
+              <span>GT Score meter, Mint/Freeze pills &amp; exact lamport rent</span>
+            </figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="screenshots/genesis.png" alt="Haul Verified Seeker Genesis Lane screen" loading="lazy" />
+            <figcaption>
+              <strong>Verified Genesis Lane</strong>
+              <span>Token-2022 SGT group verification &amp; spam isolation</span>
+            </figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="screenshots/watch.png" alt="Haul Watch Any Address and Arrival Alerts screen" loading="lazy" />
+            <figcaption>
+              <strong>Watch &amp; Arrival Alerts</strong>
+              <span>Read-only address inspector &amp; live notification preview</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ZERO-TRUST ARCHITECTURE ================= -->
+    <section class="section" id="architecture" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Zero-Trust Architecture</span>
+          <h2 class="section-title">Private keys stay in Seed Vault. API keys stay on the server.</h2>
+          <p class="section-desc">
+            Every transaction is simulated before signing and reconciled from confirmed onchain balances after submission. Every release APK is scanned to guarantee zero bundled secrets.
+          </p>
+        </div>
+
+        <div class="arch-grid reveal">
+          <div class="arch-panel">
+            <h3>
+              Native Android Client
+              <span class="mini-badge emerald">Kotlin / Compose</span>
+            </h3>
+            <ul class="arch-list">
+              <li><strong>Seeker Connect &amp; MWA:</strong> Local wallet authorization, SIWS session verification, and hardware-backed signing.</li>
+              <li><strong>Room Local Ledger:</strong> Instant offline inventory cache + permanent receipt history &amp; all-time reclaimed SOL counter.</li>
+              <li><strong>WorkManager Notifications:</strong> Durable 15-minute reconciliation with direct Keep / Sell / Burn deep-link actions.</li>
+              <li><strong>Zero-Friction Watch Mode:</strong> Paste any Solana address for instant read-only inspection with signing strictly locked.</li>
+            </ul>
+          </div>
+
+          <div class="arch-panel">
+            <h3>
+              Zero-Key Server Proxy
+              <span class="mini-badge sky">Fastify / TypeScript</span>
+            </h3>
+            <ul class="arch-list">
+              <li><strong>Server-Side API Custody:</strong> CoinGecko Pro &amp; Helius credentials live exclusively in backend environment variables.</li>
+              <li><strong>Raw SPL &amp; Token-2022 Parser:</strong> Calculates exact account lamports, close authorities, and checked burn instructions.</li>
+              <li><strong>Jupiter Exact-Size Routing:</strong> Quotes and builds swap transactions matching exact account balance only.</li>
+              <li><strong>Post-Tx Reconciliation:</strong> Verifies actual lamport delta and closed accounts directly from confirmed Solana chain state.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="tx-proof-bar reveal">
+          <div>
+            <div style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--emerald); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 4px;">
+              Verified Onchain Cleanup Proof • Devnet Confirmed (+749,475 lamports net)
+            </div>
+            <div class="tx-hash" id="proofTxHash">eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh</div>
+          </div>
+          <a
+            href="https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary btn-sm"
+          >
+            Inspect on Solana Explorer ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BUSINESS MODEL ================= -->
+    <section class="section" id="business" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Commercial Architecture</span>
+          <h2 class="section-title">Aligned economics designed to scale with Solana Mobile.</h2>
+          <p class="section-desc">
+            Free (0% platform fee) during launch and hackathon evaluation, with four high-margin, user-aligned monetization pillars built directly into the protocol architecture.
+          </p>
+        </div>
+
+        <div class="biz-grid reveal">
+          <div class="biz-card">
+            <span class="biz-num">PILLAR 01</span>
+            <h3>Success-Based Rent Reclaim</h3>
+            <p>Users never pay upfront. A transparent micro-fee applies only when trapped SOL rent is successfully reclaimed—users always finish net positive.</p>
+            <div class="biz-rate">Launch: 0% • Post-Launch: 3–5% of reclaimed rent</div>
+          </div>
+
+          <div class="biz-card">
+            <span class="biz-num">PILLAR 02</span>
+            <h3>Jupiter Swap Platform Fee</h3>
+            <p>When users convert liquid inbound drops to SOL via Jupiter Exact-Size Sell, Haul captures a transparent referral fee disclosed on Pre-Sign Review.</p>
+            <div class="biz-rate">Configurable via official Jupiter platformFeeBps</div>
+          </div>
+
+          <div class="biz-card">
+            <span class="biz-num">PILLAR 03</span>
+            <h3>B2B Verified Genesis Drops</h3>
+            <p>Solana protocols partner with Haul to route legitimate SGT holder airdrops into the verified Genesis Lane with real-time Seeker push alerts.</p>
+            <div class="biz-rate">Issuer verification &amp; Seeker distribution channel</div>
+          </div>
+
+          <div class="biz-card">
+            <span class="biz-num">PILLAR 04</span>
+            <h3>Haul Pro &amp; SKR Staker Utility</h3>
+            <p>Multi-wallet 24/7 webhook monitoring, unlimited batch automation, and dated USD tax/yield exports—unlocked via subscription or SKR staking.</p>
+            <div class="biz-rate">Organic viral growth via 1080×1350 Receipt PNGs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOWNLOAD HUB ================= -->
+    <section class="section" id="download" style="padding-top: 24px;">
+      <div class="container">
+        <div class="download-hub reveal">
+          <div class="download-top">
+            <div style="max-width: 600px;">
+              <span class="section-tag">Direct Release Distribution</span>
+              <h2 class="section-title" style="margin-bottom: 10px;">Install Haul on Solana Seeker or Android.</h2>
+              <p class="section-desc">
+                Signed release APK built with zero bundled secrets. Start immediately in Read-Only Watch Mode or connect Seed Vault / Phantom / Solflare via Mobile Wallet Adapter.
+              </p>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px; min-width: 240px;">
+              <a
+                href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"
+                class="btn btn-primary"
+                download
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download APK (v0.4)
+              </a>
+              <a
+                href="https://haul.sieralabs.com/health"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-secondary btn-sm"
+              >
+                Check Live Backend Health ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="install-steps">
+            <div class="install-step">
+              <span class="step-badge">STEP 01</span>
+              <h4>Download Signed APK</h4>
+              <p>Grab <span class="mono">haul-v0.4-burnfix.apk</span> directly from GitHub Releases on your Seeker or Android 8.0+ phone.</p>
+            </div>
+            <div class="install-step">
+              <span class="step-badge">STEP 02</span>
+              <h4>Verify &amp; Install</h4>
+              <p>Allow installation from your browser or verify the APK yourself using our open-source zero-secret scanner script.</p>
+            </div>
+            <div class="install-step">
+              <span class="step-badge">STEP 03</span>
+              <h4>Connect or Watch</h4>
+              <p>Tap <strong>Connect Seeker / MWA</strong> for full signing, or paste any wallet into <strong>Watch Mode</strong> for instant read-only audit.</p>
+            </div>
+          </div>
+
+          <div class="verify-cmd">
+            <code id="verifyCommand">./scripts/verify-apk-no-secrets.sh haul-v0.4-burnfix.apk</code>
+            <button type="button" class="copy-btn" id="copyVerifyBtn">Copy Audit Command</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-inner">
+        <a href="#top" class="brand">
+          <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
+          <span class="brand-wordmark">
+            <span class="brand-name">HAUL</span>
+            <span class="brand-sub">By Siera Labs</span>
+          </span>
+        </a>
+
+        <div class="footer-links">
+          <a href="https://github.com/sieralabs/haul" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/sieralabs/haul/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://haul.sieralabs.com/health" target="_blank" rel="noopener noreferrer">API Health</a>
+          <a href="https://github.com/sieralabs/haul/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Data by CoinGecko API • Built for Solana Mobile Seeker</span>
+        <span>Zero private keys on server • Zero API keys in APK</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,6 +1,11 @@
 node_modules/
 dist/
 build/
+app/build/
+.gradle/
+.kotlin/
+.build-outputs/
+local.properties
 .env
 .env.*
 !.env.example
@@ -17,4 +22,5 @@ android/app/build/
 android/local.properties
 *.jks
 *.keystore
+release-keystore.jks
 android/release-keystore.jks

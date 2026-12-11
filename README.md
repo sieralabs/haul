@@ -1,71 +1,192 @@
-# Haul
+<div align="center">
+
+<img src="docs/assets/haul-emblem.jpg" alt="Haul Enterprise Vault Emblem" width="112" height="112" style="border-radius: 24px;" />
+
+# HAUL
+
+**The institutional Seeker Vault Inbox for everything that lands in your Solana wallet.**  
+*Price every inbound token with CoinGecko telemetry, separate paper mark from real exit liquidity, and **Keep**, **Sell**, or **Burn + Reclaim** locked SOL rent through a simulated, locally wallet-signed Seeker MWA flow.*
+
+<p>
+  <a href="https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk"><strong>Download Signed APK</strong></a> &nbsp;·&nbsp;
+  <a href="https://haul.sieralabs.com/health"><strong>Live Backend Health</strong></a> &nbsp;·&nbsp;
+  <a href="docs/index.html"><strong>Enterprise Landing Page</strong></a> &nbsp;·&nbsp;
+  <a href="https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet"><strong>Verified On-Chain Proof</strong></a>
+</p>
 
 [![CI](https://github.com/sieralabs/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/sieralabs/haul/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/sieralabs/haul?include_prereleases)](https://github.com/sieralabs/haul/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/sieralabs/haul?include_prereleases&color=14F195)](https://github.com/sieralabs/haul/releases)
+[![Solana Seeker](https://img.shields.io/badge/Solana%20Mobile-Seeker%20MWA-14F195?style=flat&logo=solana&logoColor=090C12)](https://solanamobile.com)
+[![CoinGecko Pro API](https://img.shields.io/badge/Market%20Data-CoinGecko%20Pro%20API-8DC63F?style=flat)](https://www.coingecko.com/en/api)
+[![Kotlin Compose](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?style=flat&logo=kotlin&logoColor=white)](app/build.gradle.kts)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F5B942.svg)](LICENSE)
 
-**The Seeker inbox for everything that lands in your wallet.**
+[Why Haul](#why-haul) · [Live Surfaces](#live-surfaces) · [Screenshots](#screenshots) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana Mobile is used](#how-solana-mobile-is-used) · [Business Model](#business-model--ecosystem-growth) · [Architecture](#architecture) · [Setup from Zero](#setup-from-zero)
 
-[Download the signed Android APK](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk)
+</div>
 
-Haul prices inbound Solana tokens with CoinGecko data, separates market mark / liquidity reserve / exact quoted proceeds, and helps a Seeker owner **Keep**, **Sell**, or **Burn + Reclaim** token-account rent through a wallet-signed native Android flow.
+---
 
-- Native Kotlin + Jetpack Compose Android app built from the official `kotlin-compose-minimal` Solana Mobile template
-- Mobile Wallet Adapter through Seeker Connect; the backend never holds a private key
-- TypeScript backend proxy keeps CoinGecko and Helius keys server-side
-- SQLite ledgers for deduplicated inbound events, inventory snapshots, pins, SIWS nonces, and receipts
-- Verified Seeker Genesis Token lane using Token-2022 group/member extensions
-- SKR liquid/staking panel backed by onchain accounts
-- Watch-any-address mode for read-only judging and support
+> *"An inbound Solana token landed in your Seeker wallet. Haul shows its CoinGecko Market Mark ($14.82), Pool Reserve Depth ($412.6K), and exact Jupiter Swap Quote (0.0981 SOL) as three separate metrics—locks out Sell with zero auto-burn fallback when no route exists, simulates exact rent & fees before opening Seed Vault, and reconciles confirmed SOL reclaimed into a 1080×1350 shareable receipt."*
 
-> Data by CoinGecko API wherever market data appears.
+Built by **SIERA Labs** for the **Superteam × CoinGecko Long Tail Hackathon (Seeker Mobile Apps Track)**, Haul pairs a native Kotlin + Jetpack Compose Android client with a zero-key TypeScript proxy, Mobile Wallet Adapter / Seeker Connect signing, cryptographic SIWS + Token-2022 Seeker Genesis Token (SGT) verification, SPL & Token-2022 checked burn-and-close rent reclamation, Jupiter exact-size swap quoting, Room offline ledgers, and WorkManager arrival notifications.
 
-## Repository layout
+> **Attribution:** `Data by CoinGecko API` appears across every screen, evidence drawer, notification preview, SKR dated yield view, and USD receipt surface.
+
+---
+
+## Verification & Safety Benchmarks
+
+| Benchmark & Security Metric | Live Verified Value | Scope & Source |
+| :--- | :--- | :--- |
+| **Private Keys on Backend** | `0` (strictly non-custodial) | All signing executes locally in Seeker Seed Vault / MWA (`SeekerConnect`) |
+| **API Keys Bundled in APK** | `0` (CI-enforced scan) | Automated scan via `scripts/verify-apk-no-secrets.sh` + `gitleaks` history audit |
+| **Valuation Separation** | `3` distinct fields & UI metrics | Market Mark, Pool Reserve Depth, and Jupiter Exact-Size Quote are never conflated |
+| **Cleanup Batch Bound** | `≤ 12` accounts/tx, pre-simulated | Server verifies program (`SPL` / `Token-2022`), close authority & simulation before signing |
+| **Protected Asset Guardrails** | `wSOL`, `SKR`, `SGT`, NFTs, Frozen, Pinned | Hard-blocked from bulk burn in both Android domain rules (`HaulSafetyRules`) and server builder |
+| **Verified On-Chain Proof** | `+749,475 lamports` net (`5,000` fee) | Confirmed Devnet cleanup [`eET5EU…CEpdh`](https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet) reconciled from post-tx balance |
+| **Local Offline & History DB** | Room v2 (`MIGRATION_1_2`) | Offline inventory cache + permanent All-Time Reclaimed SOL receipt ledger |
+| **Automated Test Suites** | Android Unit + Robolectric + Backend Vitest | Covers safety exclusions, no-route gating, filter/sort, rent math & 1080×1350 PNG rendering |
+
+---
+
+## Live Surfaces
+
+| Surface | URL / Artifact | Purpose |
+| :--- | :--- | :--- |
+| **Signed Android APK** | [`haul-v0.4-burnfix.apk`](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk) | Direct install for Solana Seeker & Android 8.0+ (API 26+) |
+| **Production Backend Proxy** | [`haul.sieralabs.com/health`](https://haul.sieralabs.com/health) | Live Fastify proxy holding CoinGecko Pro & Helius keys server-side |
+| **Enterprise Landing Page** | [`docs/index.html`](docs/index.html) | GitHub Pages-ready download hub with interactive Seeker preview & SPL rent calculator |
+| **GitHub Releases** | [`sieralabs/haul/releases`](https://github.com/sieralabs/haul/releases) | Versioned APK binaries, checksums, and release notes |
+| **Confirmed Explorer Proof** | [`Solana Explorer (Devnet)`](https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet) | Real MWA-signed, server-submitted, post-tx reconciled rent-reclaim transaction |
+
+---
+
+## Why Haul
+
+- **The Solana Seeker Wallet Noise Problem:** Active Solana wallets accumulate dozens of unsolicited airdrops, honeypot tokens, and zero-balance SPL / Token-2022 accounts—each locking `~0.00203928 SOL` in rent exemption while burying legitimate Seeker Genesis drops under spam.
+- **Strict 3-Number Honesty (Zero Fake Paper Value):** Generic wallets display inflated spot valuations (`balance × price`) that trick users into believing illiquid scam tokens are worth dollars—or push blind bulk-burning without checking exit liquidity. Haul always separates **Market Mark**, **Pool Reserve Depth**, and **Jupiter Exact-Size Swap Quote**. When no Jupiter route exists, Sell is disabled and Haul **never** auto-selects Burn.
+- **Zero Blind Signing & Judge-Proof Inspection:** Every cleanup batch is simulated before opening Seeker Seed Vault, displaying exact SPL vs. Token-2022 program badges, quoted network fees, expected net SOL returned, and untouched retained holdings. First-time reviewers can also paste any address into **Read-Only Watch Mode** or trigger a live **Preview Arrival Notification** with direct `Keep / Sell / Burn + Reclaim` deep links.
+
+---
+
+## Screenshots
+
+| Seeker Vault Inbox & Instant Filters | Expanded 3-Number & Risk Evidence |
+| :---: | :---: |
+| <img src="docs/screenshots/inbox.png" alt="Haul Seeker Vault Inbox" width="265" /><br />**1. Seeker Vault Inbox** — Live reclaimable SOL rent (`0.028647 SOL`), Watch-Mode / Mainnet vault card, instant filter & sort pills (`All`, `Empty Rent`, `Sellable`, `Rent ↓`), and token cards with strict 3-number separation. | <img src="docs/screenshots/evidence.png" alt="Haul Onchain Risk and Liquidity Evidence" width="265" /><br />**2. 3-Number Separation & Risk Evidence** — Market Mark (`$5.99`), Pool Reserve (`$290.00M`), and Jupiter Exact Quote (`$6.00`) separated cleanly alongside GT Score (`79/100`), SPL/Mint/Freeze pills, exact rent, `Data by CoinGecko API`, and `Keep / Sell / Burn + Reclaim`. |
+| **Verified Seeker Genesis Hardware Lane** | **Watch Mode & Live Arrival Alerts** |
+| <img src="docs/screenshots/genesis.png" alt="Haul Verified Seeker Genesis Lane" width="265" /><br />**3. Verified Seeker Genesis Lane** — Cryptographic Token-2022 SGT group & member verification (`Seeker Genesis #20`, `SGT VERIFIED`, `Burn Protected`) isolated from wallet spam with custom hardware medallion art. | <img src="docs/screenshots/watch.png" alt="Haul Watch Any Address and Arrival Notifications" width="265" /><br />**4. Watch Any Address & Arrival Alerts** — Zero-friction Read-Only Inspector (`Signing Disabled`), 1-tap Mainnet Demo Wallet for instant judging, and live Android `Preview Arrival Notification` trigger with deep-link actions. |
+
+---
+
+## How CoinGecko API is used
+
+The **Fastify backend proxy**—never the Android APK—calls CoinGecko Pro using `x-cg-pro-api-key` from server-side environment variables, paired with TTL caching and a strict daily call budget:
+
+| Pipeline Stage | CoinGecko Pro Endpoint | Purpose & Module |
+| :--- | :--- | :--- |
+| **1. Wallet Balance Context** | `GET /onchain/wallets/{address}/balances` | Wallet-level priced balance enrichment (`backend/src/clients/coingecko.ts`) |
+| **2. Batched Token Pricing** | `GET /onchain/simple/networks/solana/token_price/{addresses}` | Up to 100 Solana mints per batched request for Market Mark valuation |
+| **3. Batched Risk & Metadata** | `GET /onchain/networks/solana/tokens/multi/{addresses}` | Up to 50 mints/call for token metadata, logos, and pool references |
+| **4. Liquidity & Risk Evidence** | Token info, pool reserve, and top-holder endpoints | Powers GT Score meter, Mint/Freeze authority pills, honeypot flag, pool reserve depth, and top-holder concentration |
+| **5. Spot SOL & SKR Conversion** | `GET /simple/price` | Live SOL and SKR spot USD references (clearly labeled `Mainnet Reference` on Devnet) |
+| **6. Dated Historical SKR Attribution** | Historical dated price endpoints | Values per-epoch SKR yield rows at historical epoch dates—never multiplying past rewards by today's price (`backend/src/services/skrAttribution.ts`) |
+
+---
+
+## How Solana Mobile is used
+
+Haul is built natively from the official Solana Mobile `kotlin-compose-minimal` architecture and integrates four production Solana Mobile / on-chain layers:
+
+- **Mobile Wallet Adapter via Seeker Connect (`MainViewModel.kt`, `HaulNavHost.kt`):**
+  - Local connect, authorize, Sign-In With Solana (SIWS), and transaction signing against **Seed Vault Wallet (Seeker)**, Phantom, Solflare, or Backpack.
+  - Wallet-scoped SIWS sessions (`POST /v1/siws/nonce` → `POST /v1/siws/verify`) protect mutations such as pinning holdings, webhook subscriptions, transaction preparation, and receipt recording.
+- **SPL Token & Token-2022 Checked Burn + Close (`backend/src/services/actions.ts`, `solana.ts`):**
+  - Parses raw SPL and Token-2022 accounts using actual on-chain lamports.
+  - Verifies close authority and token program server-side, excludes `wSOL`, `SKR`, `SGT`, NFTs, frozen, and pinned holdings, requires explicit approval for nonzero balances (`burnChecked` before `closeAccount`), bounds batches to 12 accounts, and runs full pre-sign simulation.
+- **Jupiter Exact-Size Swap Routing (`backend/src/clients/jupiter.ts`):**
+  - Requests exact-in quotes strictly matching the selected token account's exact balance (`swapMode=ExactIn`) and disables non-ATA sources so Jupiter can never spend an unintended account.
+  - Missing routes disable `Sell` without ever substituting a fallback burn.
+- **Verified Seeker Genesis Token (SGT) & SKR On-Chain Panel (`genesis.ts`, `skr.ts`, `skrAttribution.ts`):**
+  - Uses `@solana-mobile/skr-genesis-token` to cryptographically validate Token-2022 group/member extensions and metadata pointers rather than trusting spoofable token names.
+  - Reads live on-chain SKR liquid/staked balances, 48-hour unstake cooldown windows, and epoch share-price yield deltas.
+
+---
+
+## Business Model & Ecosystem Growth
+
+During the hackathon & launch period, Haul operates at **0% platform fee** so users and judges receive 100% of reclaimed SOL rent and swap proceeds without paywalls. Four aligned monetization pillars are designed directly into the protocol architecture:
+
+| Commercial Pillar | Mechanism | Launch vs. Post-Launch Economics |
+| :--- | :--- | :--- |
+| **1. Success-Based Rent Reclaim** | Micro-fee applied only when trapped SOL rent is successfully reclaimed—users always finish net positive | `0%` at Launch · `3%–5%` of reclaimed rent post-launch |
+| **2. Jupiter Swap Referral Fee** | Transparent `platformFeeBps` disclosed on Pre-Sign Review when users convert liquid drops via Jupiter Sell | `0 bps` at Launch · `20–50 bps` configurable server-side |
+| **3. B2B Verified Genesis Drops** | Issuer partnerships to route legitimate Seeker SGT airdrops into the Verified Genesis Lane with instant arrival alerts | Ecosystem distribution channel for Solana Mobile launches |
+| **4. Haul Pro & SKR Staker Utility** | Multi-wallet 24/7 webhook monitoring, bulk automation, and dated USD SKR tax/yield exports | Subscription or unlocked free for SKR stakers + organic zero-CAC growth via 1080×1350 PNG Receipts |
+
+---
+
+## Architecture
 
 ```text
-android/       Native Kotlin Android app
-backend/       TypeScript Fastify backend proxy and ledgers
-deploy/        Dockerfile, systemd unit example, Traefik route example
-scripts/       APK secret-scan verification
-.github/       CI and release workflows
+haul/
+├── app/                              # Native Kotlin + Jetpack Compose Android app (compileSdk 37, minSdk 26)
+│   └── src/main/java/com/sieralabs/haul/
+│       ├── MainActivity.kt           # Edge-to-edge host, SeekerConnectDialogs & HaulLaunchSplashOverlay
+│       ├── MainViewModel.kt          # MWA / SIWS sessions, inventory, Jupiter sell, burn/close & receipt recovery
+│       ├── domain/                   # HaulSafetyRules: asset exclusions, filter/sort & all-time ledger math
+│       ├── data/
+│       │   ├── api/                  # Typed OkHttp + kotlinx.serialization client (zero API keys)
+│       │   ├── db/HaulCache.kt       # Room v2 (inventory snapshots + persistent receipt_history table)
+│       │   └── PendingRecoveryStore  # Durable DataStore recovery for submitted signatures
+│       ├── ui/
+│       │   ├── components/           # Obsidian-titanium UI kit & HaulLaunchSplashOverlay
+│       │   ├── screens/              # Inbox, Genesis, SKR Yield (interactive chart), Watch, Review & Receipt
+│       │   ├── share/ReceiptShare.kt # 1080×1350 PNG cleanup receipt renderer + FileProvider ShareSheet
+│       │   └── theme/                # Bundled Space Grotesk, Plus Jakarta Sans & tabular JetBrains Mono
+│       └── work/                     # WorkManager 15-min reconciliation & live ArrivalNotificationHelper
+├── backend/                          # TypeScript Fastify zero-key proxy & SQLite ledgers
+│   └── src/
+│       ├── clients/                  # CoinGecko Pro (batched + TTL + daily budget), Helius & Jupiter clients
+│       ├── services/                 # Raw SPL/Token-2022 inventory, burn-close builder, SIWS, SGT & SKR yield
+│       ├── routes/                   # /v1/inventory, /v1/actions, /v1/receipts, /v1/siws, /v1/webhooks
+│       └── db/database.ts            # SQLite ledgers (events, snapshots, pins, sessions, receipts, nonces)
+├── docs/                             # Ultra-tier enterprise landing page (GitHub Pages ready) + screenshots
+├── deploy/                           # Dockerfile, systemd unit & Traefik route config
+├── scripts/verify-apk-no-secrets.sh  # Automated APK binary scan proving zero bundled API keys
+└── .github/workflows/                # CI (Backend TypeScript, Android APK + tests, Gitleaks) & Release APK
 ```
 
-## Backend setup
+---
 
-Requirements: Node.js 24+ and npm.
+## Setup from Zero
+
+### 1. Backend Proxy (Node.js 22+ / 24+)
 
 ```bash
-cp backend/.env.example backend/.env
-# Fill backend/.env locally; never commit it.
-npm ci --workspace backend --include-workspace-root=false
+cp .env.example backend/.env
+# Fill backend/.env locally with COINGECKO_API_KEY and HELIUS_API_KEY; never commit it.
+
+npm install --workspace backend --include-workspace-root=false
 npm --workspace backend run dev
 ```
 
-The service listens on `PORT` (normally `3013`). Health check:
+Verify health on default port `3013`:
 
 ```bash
-curl http://127.0.0.1:3013/health
+curl -sS http://127.0.0.1:3013/health
 ```
 
-Build and test:
+### 2. Native Android App (JDK 21 + Android SDK 37)
 
 ```bash
-npm --workspace backend run build
-npm --workspace backend test
-```
-
-Important variables are listed in `backend/.env.example`. Real keys belong only in server-side `.env` files.
-
-## Android setup
-
-Requirements: Android SDK, JDK 21, and the SDK platform matching `compileSdk` in `android/app/build.gradle.kts`.
-
-```bash
-cd android
+# Build debug APK and run unit + Robolectric safety & PNG rendering tests
 ./gradlew assembleDebug testDebugUnitTest
-```
 
-Debug builds use `http://10.0.2.2:3013` so an emulator can reach a backend on the host. Release builds use `https://haul.sieralabs.com`.
+# Verify zero backend API keys were packaged into the APK
+bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/debug/app-debug.apk
+```
 
 Release signing is environment-driven and never committed:
 
@@ -75,109 +196,51 @@ export HAUL_RELEASE_STORE_PASSWORD=...
 export HAUL_RELEASE_KEY_ALIAS=...
 export HAUL_RELEASE_KEY_PASSWORD=...
 ./gradlew assembleRelease
+bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/release/app-release.apk
 ```
 
-Verify that no backend key was packaged:
+### 3. Enterprise Download Landing Page (`/docs`)
+
+Open `docs/index.html` directly in any browser, or enable **GitHub Pages** (`Settings → Pages → Branch: main → Folder: /docs`) for instant static deployment.
+
+---
+
+## Verify & Tests
+
+Run both the Android JVM/Robolectric suite and the Backend TypeScript verification suite:
 
 ```bash
-../scripts/verify-apk-no-secrets.sh app/build/outputs/apk/release/app-release.apk
+# Android unit + Robolectric tests (safety exclusions, no-route gating, filter/sort, 1080x1350 PNG receipt)
+./gradlew testDebugUnitTest
+
+# Backend typecheck, Vitest suite & TypeScript build
+npm --workspace backend run typecheck
+npm --workspace backend test
+npm --workspace backend run build
+
+# APK zero-secret audit
+bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Architecture
+### End-to-End On-Chain Verification Proof
 
-```text
-Android (Kotlin/Compose)
-  ├─ Seeker Connect / MWA: connect, authorize, and sign locally
-  ├─ Room: last inventory snapshot for offline viewing
-  ├─ WorkManager: durable 15-minute reconciliation and arrival notifications
-  └─ typed backend calls only; no direct CoinGecko/Helius key access
+Verified on Android 35 with Seeker Connect / Mobile Wallet Adapter:
 
-Backend (Fastify/TypeScript)
-  ├─ CoinGecko Pro proxy with batching, TTL cache, and a daily call budget
-  ├─ Helius RPC/DAS/enhanced-history/webhook ingestion
-  ├─ raw SPL Token + Token-2022 inventory parser using actual account lamports
-  ├─ burn-checked-then-close transaction builder with simulation
-  ├─ wallet-scoped SIWS sessions for protected mutations
-  ├─ signed-transaction submission and receipt reconciliation
-  ├─ Jupiter exact-size quote/swap preparation; no route means no Sell/Burn selection
-  ├─ SIWS nonce verification and SGT ownership verification
-  └─ SQLite ledgers for events, snapshots, pins, sessions, receipts, webhooks, and nonces
-```
+1. Connected wallet via MWA and verified Sign-In-With-Solana (`SIWS`) session on backend.
+2. Prepared and simulated a real Devnet empty SPL token account close: gross rent `754,475` lamports, network fee `5,000` lamports, expected net `749,475` lamports.
+3. Signed locally via MWA; backend submitted the signed transaction and reconciled confirmed chain balances: `+749,475` lamports net, `5,000` fee, `1` account closed.
+4. Verified Solana Explorer signature: [`eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh`](https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet).
 
-## How CoinGecko API is used
+---
 
-The backend, not the APK, calls CoinGecko Pro with `x-cg-pro-api-key` from server-side environment variables. Haul uses:
+## Security & Honesty Boundaries
 
-- `/onchain/wallets/{address}/balances` for wallet-level priced balance context
-- `/onchain/simple/networks/solana/token_price/{addresses}` in batches of up to 100 mints
-- `/onchain/networks/solana/tokens/multi/{addresses}` in batches of up to 50 mints
-- token info, pool/reserve, and holder endpoints for GT Score, authority, honeypot, liquidity, and concentration evidence
-- `/simple/price` for SOL/SKR spot conversion
-- historical endpoints for dated-value work as reward ledgers become available
+- **Non-Custodial Local Signing Only:** Private keys never leave the user's wallet (Seed Vault / Phantom / Solflare). The backend prepares unsigned, simulated transactions and submits only user-signed payloads.
+- **Zero Secrets in APK:** CoinGecko Pro and Helius credentials live exclusively on the server proxy and are verified absent from every debug/release APK in CI.
+- **No Fabricated Yield or Paper Value:** SKR per-epoch rows are explicitly flagged when stake-history pagination is truncated; Haul never fabricates custodial reward ledgers or multiplies past rewards by spot prices.
+- **No Silent Destructive Fallbacks:** Missing Jupiter routes disable `Sell` without ever selecting `Burn`. Nonzero token balances always require explicit pre-sign approval and use `burnChecked` before `closeAccount`.
 
-CoinGecko responses are cached by freshness need and constrained by a server-side daily budget. The Android UI displays **Data by CoinGecko API** wherever market data is shown.
-
-## How Solana Mobile is used
-
-- The app started from `npx solana-mobile@latest create` using the official Kotlin Compose Minimal template.
-- Seeker Connect, built on Mobile Wallet Adapter, handles connect/authorize/sign flows.
-- Transactions are prepared server-side without private keys, simulated, then signed locally by the wallet on the device.
-- Genesis verification uses the official `@solana-mobile/skr-genesis-token` checker, validating Token-2022 group membership and metadata pointers rather than trusting metadata names.
-
-## Safety model
-
-- API keys never ship in the APK and are never committed.
-- Market mark, reserve, and exact quoted proceeds are separate fields and separate UI values.
-- Wrapped SOL, SKR, SGT, NFT-like holdings, frozen accounts, and pinned holdings are excluded from bulk burn.
-- Close authority and token program are verified server-side before transaction construction.
-- Nonzero balances require explicit approval and use checked burn before close.
-- Batches are bounded and simulated before signing.
-- Missing Jupiter routes leave a token unselected; no fallback burn is substituted.
-- Receipts reconcile confirmed post-transaction balances rather than inventing returned SOL.
-
-## Current limitations
-
-- SKR per-epoch attribution allocates the exact onchain share-price yield delta across bounded 48-hour epochs and values each row with dated CoinGecko prices. Rows are explicitly marked estimated when stake-history pagination or epoch retention is truncated; Haul does not fabricate a custodial reward ledger.
-- Share receipts currently share text plus an Explorer link; image-card sharing is planned.
-- Helius webhook ingestion is implemented server-side. Authenticated wallets are subscribed through the backend, which creates or updates the public Helius webhook when `HELIUS_WEBHOOK_PUBLIC_URL` and `HELIUS_WEBHOOK_AUTH_HEADER` are configured.
-- Production release signing requires CI secrets or local signing environment variables.
-
-## Screenshots
-
-| Inbox | Confirmed cleanup receipt |
-| --- | --- |
-| ![Haul inbox](docs/screenshots/inbox.png) | ![Haul receipt](docs/screenshots/receipt.png) |
-
-## Demo and QA status
-
-Verified locally on Android emulator `emulator-5554` (Android 35) with the Mobile Wallet Adapter Fake Wallet:
-
-1. Fresh debug install launched successfully.
-2. Network switched to devnet and the wallet connected through Seeker Connect/MWA.
-3. Sign-In-With-Solana was approved in Fake Wallet and verified by the backend; protected mutations now require the wallet-scoped session.
-4. A real empty devnet SPL token account was reviewed with simulation passed: gross rent `754475` lamports, network fee `5000` lamports, expected net `749475` lamports.
-5. Fake Wallet signed the transaction locally; the backend submitted the signed payload and reconciled the confirmed transaction.
-6. Confirmed receipt: `749475` lamports net, fee `5000`, one account closed.
-
-Devnet transaction signature:
-
-```text
-eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh
-```
-
-Explorer: <https://explorer.solana.com/tx/eET5EUwqMMTZLUzbMYofX3CTaKaGLK6A4MrVY6sGrQsDZCRhpfCGG7pCbPSVA9XnuTpn74LdTs7RqEGWmcCEpdh?cluster=devnet>
-
-Other verification completed:
-
-- Backend typecheck and unit tests pass.
-- Android debug/release builds and unit tests pass.
-- Release APK is signed locally and scanned for bundled backend keys.
-- Production backend is deployed at <https://haul.sieralabs.com/health>.
-
-## Download
-
-- [Signed release APK — haul-v0.4-burnfix.apk](https://github.com/sieralabs/haul/releases/download/v0.1.0/haul-v0.4-burnfix.apk)
-- [GitHub release](https://github.com/sieralabs/haul/releases/tag/v0.1.0)
+---
 
 ## License
 

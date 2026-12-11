@@ -10,8 +10,8 @@
     "backend:build": "npm --workspace backend run build",
     "backend:test": "npm --workspace backend test",
     "backend:start": "npm --workspace backend run start",
-    "android:build": "npm --prefix android run build",
-    "android:test": "npm --prefix android test",
+    "android:build": "./gradlew assembleDebug",
+    "android:test": "./gradlew testDebugUnitTest",
     "verify": "npm run backend:build && npm run backend:test"
   },
   "engines": {
