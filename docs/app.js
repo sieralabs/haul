@@ -50,7 +50,7 @@
   window.addEventListener('scroll', updateNavChrome, { passive: true });
   updateNavChrome();
 
-  // 3. Interactive Seeker Phone Preview Tabs
+  // 3. Interactive Seeker Phone Preview Tabs (with live video play/pause sync)
   const tabs = document.querySelectorAll('.device-tab');
   const panels = document.querySelectorAll('.phone-panel');
   tabs.forEach((tab) => {
@@ -62,7 +62,18 @@
         btn.setAttribute('aria-selected', String(isActive));
       });
       panels.forEach((panel) => {
-        panel.classList.toggle('active', panel.id === `panel-${target}`);
+        const active = panel.id === `panel-${target}`;
+        panel.classList.toggle('active', active);
+        const vid = panel.querySelector('video');
+        if (vid) {
+          if (active) {
+            try { vid.currentTime = 0; } catch {}
+            const p = vid.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } else {
+            vid.pause();
+          }
+        }
       });
     });
   });

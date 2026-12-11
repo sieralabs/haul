@@ -13,6 +13,9 @@ const CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 };
 
 const DOCS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs');
