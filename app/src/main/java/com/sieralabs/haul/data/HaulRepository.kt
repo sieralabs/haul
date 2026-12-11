@@ -21,6 +21,9 @@ import com.sieralabs.haul.data.db.InventorySnapshotEntity
 import com.sieralabs.haul.data.db.ReceiptHistoryEntity
 import com.sieralabs.haul.data.db.ReceiptLedgerTotals
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -51,6 +54,22 @@ class HaulRepository(
     private val sessionExpiresAtKey = stringPreferencesKey("session_expires_at")
     private val pendingRecoveryStore = PendingRecoveryStore(appContext, json)
     private val receiptBackupFile = File(appContext.filesDir, "receipt-history-backup.jsonl")
+    private val receiptBackupCompleteFile = File(appContext.filesDir, "receipt-history-backup.jsonl.complete")
+
+    private fun moveArchiveIntoPlace(source: File, destination: File) {
+        try {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun mergeRedactedReceipt(existing: ReceiptDto, incoming: ReceiptDto): ReceiptDto = incoming.copy(
+        accountsClosed = existing.accountsClosed,
+        retainedHoldings = existing.retainedHoldings,
+        grossReclaimLamports = incoming.grossReclaimLamports ?: existing.grossReclaimLamports,
+        detailsRedacted = false,
+    )
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
@@ -113,19 +132,27 @@ class HaulRepository(
                     replaced = true
                     val existingIsTerminal = existingReceipt.status == "confirmed" || existingReceipt.status == "failed"
                     val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
-                    if ((existingIsTerminal && !incomingIsTerminal) || (!existingReceipt.detailsRedacted && receipt.detailsRedacted)) line else encoded
+                    val replacement = when {
+                        existingIsTerminal && !incomingIsTerminal -> existingReceipt
+                        !existingReceipt.detailsRedacted && receipt.detailsRedacted -> mergeRedactedReceipt(existingReceipt, receipt)
+                        else -> receipt
+                    }
+                    json.encodeToString(ReceiptDto.serializer(), replacement)
                 }
             }
             val temporary = File(receiptBackupFile.parentFile, receiptBackupFile.name + ".tmp")
             temporary.writeText((merged + if (replaced) emptyList() else listOf(encoded)).joinToString("\n") + "\n")
-            if (!temporary.renameTo(receiptBackupFile)) {
-                temporary.copyTo(receiptBackupFile, overwrite = true)
-                temporary.delete()
-            }
+            moveArchiveIntoPlace(temporary, receiptBackupCompleteFile)
+            moveArchiveIntoPlace(receiptBackupCompleteFile, receiptBackupFile)
         }
     }
 
     suspend fun restoreReceiptHistoryBackup() {
+        synchronized(receiptBackupLock) {
+            if (receiptBackupCompleteFile.isFile) {
+                runCatching { moveArchiveIntoPlace(receiptBackupCompleteFile, receiptBackupFile) }
+            }
+        }
         val lines = synchronized(receiptBackupLock) {
             if (receiptBackupFile.isFile) receiptBackupFile.readLines() else emptyList()
         }
@@ -134,8 +161,7 @@ class HaulRepository(
             val stored = db.receiptHistory().get(receipt.signature)
             val storedIsTerminal = stored?.status == "confirmed" || stored?.status == "failed"
             val backupIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
-            val backupWouldLoseDetails = stored?.detailsRedacted == false && receipt.detailsRedacted
-            if ((stored == null || (!storedIsTerminal && backupIsTerminal)) && !backupWouldLoseDetails) {
+            if (stored == null || (!storedIsTerminal && backupIsTerminal)) {
                 db.receiptHistory().upsert(receiptEntity(receipt))
             }
         }

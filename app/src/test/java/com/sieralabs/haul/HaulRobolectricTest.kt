@@ -163,10 +163,43 @@ class HaulRobolectricTest {
     }
 
     @Test
+    fun redactedTerminalReceipt_mergesStoredDetailsAndAdvancesStatus() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        val db = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), db)
+            repository.saveReceiptHistory(receiptDto("RedactedMergeSig", status = "pending", confirmedNetLamports = null))
+            val accepted = repository.saveReceiptHistory(
+                receiptDto("RedactedMergeSig", status = "confirmed", confirmedNetLamports = 500L).copy(
+                    accountsClosed = emptyList(),
+                    retainedHoldings = emptyList(),
+                    detailsRedacted = true,
+                ),
+            )
+
+            assertEquals("confirmed", accepted.status)
+            assertFalse(accepted.detailsRedacted)
+            assertEquals(listOf("Account"), accepted.accountsClosed)
+            assertEquals(500L, accepted.confirmedNetLamports)
+            val stored = db.receiptHistory().get("RedactedMergeSig")
+            assertEquals("confirmed", stored?.status)
+            assertEquals(1, stored?.accountsClosedCount)
+        } finally {
+            db.close()
+            backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        }
+    }
+
+    @Test
     fun receiptBackup_preservesTerminalRowsAndRestoresAfterDatabaseLoss() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
         backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
         val firstDb = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
         try {
             val firstRepository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), firstDb)
@@ -199,6 +232,7 @@ class HaulRobolectricTest {
         } finally {
             restoredDb.close()
             backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
         }
     }
 

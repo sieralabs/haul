@@ -25,7 +25,7 @@ class ReconciliationWorker(context: Context, params: WorkerParameters) : Corouti
             if (receipt != null) {
                 val reconciled = receiptPipeline.reconcileReceipt(receipt)
                 val acceptedReceipt = runCatching { repository.saveReceiptHistory(reconciled) }.getOrNull()
-                if (acceptedReceipt != null && acceptedReceipt.status != "pending" && acceptedReceipt.status != "expired") {
+                if (acceptedReceipt != null && acceptedReceipt.status != "pending" && acceptedReceipt.status != "expired" && !acceptedReceipt.detailsRedacted) {
                     repository.clearPendingRecovery(request.signature)
                 }
             }

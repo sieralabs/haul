@@ -2,5 +2,7 @@
 <full-backup-content>
     <exclude domain="file" path="datastore/haul-settings.preferences_pb" />
     <exclude domain="file" path="receipt-history-backup.jsonl" />
+    <exclude domain="file" path="receipt-history-backup.jsonl.complete" />
+    <exclude domain="file" path="receipt-history-backup.jsonl.tmp" />
     <exclude domain="database" path="haul-cache.db" />
 </full-backup-content>

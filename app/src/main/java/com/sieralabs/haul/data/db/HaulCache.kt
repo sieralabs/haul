@@ -11,6 +11,9 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Update
+import com.sieralabs.haul.data.api.ReceiptDto
+import kotlinx.serialization.json.Json
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -51,58 +54,44 @@ data class ReceiptLedgerTotals(
     val accountsClosed: Int,
 )
 
+private val receiptPayloadJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+private fun mergeRedactedReceiptPayload(stored: ReceiptHistoryEntity, incoming: ReceiptHistoryEntity): ReceiptHistoryEntity {
+    val storedReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), stored.payloadJson) }.getOrNull() ?: return incoming
+    val incomingReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), incoming.payloadJson) }.getOrNull() ?: return incoming
+    val mergedReceipt = incomingReceipt.copy(
+        accountsClosed = storedReceipt.accountsClosed,
+        retainedHoldings = storedReceipt.retainedHoldings,
+        grossReclaimLamports = incomingReceipt.grossReclaimLamports ?: storedReceipt.grossReclaimLamports,
+        detailsRedacted = false,
+    )
+    return incoming.copy(
+        accountsClosedCount = mergedReceipt.accountsClosed.size,
+        payloadJson = receiptPayloadJson.encodeToString(ReceiptDto.serializer(), mergedReceipt),
+        detailsRedacted = false,
+    )
+}
+
 @Dao
 abstract class ReceiptHistoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertIgnoring(receipt: ReceiptHistoryEntity): Long
 
-    @Query(
-        """
-        UPDATE receipt_history SET
-            walletAddress = :walletAddress,
-            network = :network,
-            action = :action,
-            status = :status,
-            confirmedNetLamports = :confirmedNetLamports,
-            accountsClosedCount = :accountsClosedCount,
-            payloadJson = :payloadJson,
-            recordedAtMillis = :recordedAtMillis,
-            detailsRedacted = :detailsRedacted
-        WHERE signature = :signature
-          AND NOT (
-              (status IN ('confirmed', 'failed') AND :status IN ('pending', 'expired'))
-              OR (detailsRedacted = 0 AND :detailsRedacted = 1)
-          )
-        """,
-    )
-    abstract suspend fun updatePreservingTerminal(
-        signature: String,
-        walletAddress: String,
-        network: String,
-        action: String,
-        status: String,
-        confirmedNetLamports: Long,
-        accountsClosedCount: Int,
-        payloadJson: String,
-        recordedAtMillis: Long,
-        detailsRedacted: Boolean,
-    ): Int
+    @Update
+    abstract suspend fun update(receipt: ReceiptHistoryEntity): Int
 
     @Transaction
     open suspend fun upsert(receipt: ReceiptHistoryEntity): ReceiptHistoryEntity {
         insertIgnoring(receipt)
-        updatePreservingTerminal(
-            signature = receipt.signature,
-            walletAddress = receipt.walletAddress,
-            network = receipt.network,
-            action = receipt.action,
-            status = receipt.status,
-            confirmedNetLamports = receipt.confirmedNetLamports,
-            accountsClosedCount = receipt.accountsClosedCount,
-            payloadJson = receipt.payloadJson,
-            recordedAtMillis = receipt.recordedAtMillis,
-            detailsRedacted = receipt.detailsRedacted,
-        )
+        val stored = requireNotNull(get(receipt.signature))
+        val storedIsTerminal = stored.status == "confirmed" || stored.status == "failed"
+        val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
+        val merged = when {
+            storedIsTerminal && !incomingIsTerminal -> stored
+            !stored.detailsRedacted && receipt.detailsRedacted -> mergeRedactedReceiptPayload(stored, receipt)
+            else -> receipt
+        }
+        update(merged)
         return requireNotNull(get(receipt.signature))
     }
 
@@ -162,7 +151,16 @@ abstract class HaulCacheDatabase : RoomDatabase() {
 
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE receipt_history ADD COLUMN detailsRedacted INTEGER NOT NULL DEFAULT 0")
+                val hasDetailsRedacted = db.query("PRAGMA table_info(receipt_history)").use { cursor ->
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(1) == "detailsRedacted") found = true
+                    }
+                    found
+                }
+                if (!hasDetailsRedacted) {
+                    db.execSQL("ALTER TABLE receipt_history ADD COLUMN detailsRedacted INTEGER NOT NULL DEFAULT 0")
+                }
             }
         }
 
