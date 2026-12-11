@@ -3,6 +3,10 @@
 
   document.documentElement.classList.add('js');
 
+  const prefersReduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   // 1. Mobile Navigation Drawer
   const mobileToggle = document.getElementById('mobileToggle');
   const navLinks = document.getElementById('navLinks');
@@ -19,7 +23,27 @@
     });
   }
 
-  // 2. Interactive Seeker Phone Preview Tabs
+  // 2. Navbar Scroll State & Progress Hairline
+  const navbar = document.querySelector('.navbar');
+  const scrollProgressEl = document.getElementById('scrollProgress');
+  function updateNavChrome() {
+    const y = window.scrollY || 0;
+    if (navbar) {
+      navbar.classList.toggle('scrolled', y > 18);
+    }
+    if (scrollProgressEl) {
+      const maxDoc = Math.max(
+        document.documentElement.scrollHeight - window.innerHeight,
+        1,
+      );
+      const pct = Math.min(100, Math.max(0, (y / maxDoc) * 100));
+      scrollProgressEl.style.width = `${pct.toFixed(2)}%`;
+    }
+  }
+  window.addEventListener('scroll', updateNavChrome, { passive: true });
+  updateNavChrome();
+
+  // 3. Interactive Seeker Phone Preview Tabs
   const tabs = document.querySelectorAll('.device-tab');
   const panels = document.querySelectorAll('.phone-panel');
   tabs.forEach((tab) => {
@@ -36,7 +60,7 @@
     });
   });
 
-  // 3. Real Solana SPL Rent Reclaim Calculator
+  // 4. Real Solana SPL Rent Reclaim Calculator
   // Standard SPL token account (165 bytes) rent-exempt reserve = 2,039,280 lamports (0.00203928 SOL)
   // Haul bounds burn/close batches to 12 accounts per transaction; base fee = 5,000 lamports/tx.
   const RENT_LAMPORTS_PER_ACCOUNT = 2039280;
@@ -64,7 +88,7 @@
     const netLamports = Math.max(0, grossLamports - feeLamports);
 
     if (accountCountEl) accountCountEl.textContent = String(accounts);
-    if (netSolOut) netSolOut.textContent = `+${formatSol(netLamports)} SOL`;
+    if (netSolOut) netSolOut.textContent = `+${formatSol(netSolOut ? netLamports : 0)} SOL`;
     if (grossSolOut) grossSolOut.textContent = `${formatSol(grossLamports)} SOL`;
     if (feeSolOut) feeSolOut.textContent = `${formatSol(feeLamports)} SOL`;
     if (batchCountOut) {
@@ -88,7 +112,7 @@
     updateCalculator(slider.value);
   }
 
-  // 4. Copy Zero-Secret Verification Command
+  // 5. Copy Zero-Secret Verification Command
   const copyBtn = document.getElementById('copyVerifyBtn');
   const verifyCommand = document.getElementById('verifyCommand');
   if (copyBtn && verifyCommand) {
@@ -106,7 +130,7 @@
     });
   }
 
-  // 5. Optional Live Production Backend Health Ping (non-blocking)
+  // 6. Optional Live Production Backend Health Ping (non-blocking)
   const statusText = document.getElementById('backendStatusText');
   if (statusText && typeof fetch === 'function') {
     const controller = new AbortController();
@@ -115,18 +139,17 @@
       .then((res) => {
         clearTimeout(timer);
         if (res.ok) {
-          statusText.textContent = 'MAINNET PROXY ONLINE';
+          statusText.textContent = 'MAINNET LIVE';
         }
       })
       .catch(() => {
         clearTimeout(timer);
-        // Keep clean default label if CORS or offline preview blocks direct browser ping
       });
   }
 
-  // 6. Smooth Scroll Reveal
+  // 7. Smooth Scroll Reveal & Stagger
   const revealEls = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window) {
+  if (!prefersReduced && 'IntersectionObserver' in window) {
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -136,10 +159,54 @@
           }
         });
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -30px 0px' },
     );
     revealEls.forEach((el) => observer.observe(el));
   } else {
     revealEls.forEach((el) => el.classList.add('visible'));
+  }
+
+  // 8. Smooth GPU-Accelerated Scroll + Pointer Parallax (Desktop >= 1020px)
+  const parallaxEls = Array.from(document.querySelectorAll('[data-parallax]'));
+  if (!prefersReduced && parallaxEls.length > 0) {
+    let mouseX = 0;
+    let mouseY = 0;
+    let curMX = 0;
+    let curMY = 0;
+
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        mouseX = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
+        mouseY = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+      },
+      { passive: true },
+    );
+
+    const tickParallax = () => {
+      curMX += (mouseX - curMX) * 0.06;
+      curMY += (mouseY - curMY) * 0.06;
+
+      const isDesktop = window.innerWidth >= 1020;
+      const vh = Math.max(window.innerHeight, 1);
+
+      for (const el of parallaxEls) {
+        if (!isDesktop) {
+          el.style.transform = '';
+          continue;
+        }
+        const speed = Number(el.dataset.parallax || 0);
+        const tilt = Number(el.dataset.parallaxTilt || 0);
+        const rect = el.getBoundingClientRect();
+        const centerOffset = rect.top + rect.height * 0.5 - vh * 0.5;
+        const clampedOffset = Math.max(-vh, Math.min(vh, centerOffset));
+        const shiftY = clampedOffset * speed;
+        const shiftX = curMX * tilt * 14;
+        const shiftPointerY = curMY * tilt * 10;
+        el.style.transform = `translate3d(${shiftX.toFixed(2)}px, ${(shiftY + shiftPointerY).toFixed(2)}px, 0)`;
+      }
+      window.requestAnimationFrame(tickParallax);
+    };
+    window.requestAnimationFrame(tickParallax);
   }
 })();

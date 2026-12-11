@@ -9,7 +9,7 @@
   <meta property="og:description" content="Price inbound Solana tokens with CoinGecko telemetry, simulate before signing, and Keep, Sell, or Burn + Reclaim rent in one native Seeker MWA flow." />
   <meta property="og:image" content="assets/haul-emblem.jpg" />
   <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#070b09" />
+  <meta name="theme-color" content="#070b12" />
   <link rel="icon" type="image/jpeg" href="assets/haul-emblem.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,8 +22,7 @@
       <a href="#top" class="brand" aria-label="Haul Home">
         <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
         <span class="brand-wordmark">
-          <span class="brand-name">HAUL</span>
-          <span class="brand-sub">Seeker Vault Inbox</span>
+          <span class="brand-name">haul<span>.</span></span>
         </span>
       </a>
 
@@ -33,13 +32,12 @@
         <a href="#architecture">Architecture</a>
         <a href="#business">Economics</a>
         <a href="pitch.html">Pitch Deck</a>
-        <a href="#download">Install</a>
       </nav>
 
       <div class="nav-actions">
         <div class="status-pill" id="backendStatusPill" title="Production Backend Telemetry">
           <span class="status-dot" id="backendStatusDot"></span>
-          <span id="backendStatusText">MAINNET PROXY READY</span>
+          <span id="backendStatusText">Mainnet</span>
         </div>
         <a
           href="https://github.com/sieralabs/haul/releases/download/v0.2.0/app-release.apk"
@@ -53,6 +51,7 @@
         </button>
       </div>
     </div>
+    <div class="scroll-progress-track" aria-hidden="true"><div class="scroll-progress-bar" id="scrollProgress"></div></div>
   </header>
 
   <main id="top">
@@ -103,14 +102,14 @@
         </div>
 
         <!-- Centered Seeker Showcase with 2 Clean Side Callouts -->
-        <div class="hero-showcase">
-          <aside class="float-card float-left" aria-label="Zero secret guarantee">
+        <div class="hero-showcase hero-anim-stage">
+          <aside class="float-card float-left" data-parallax="-0.06" data-parallax-tilt="-0.75" aria-label="Zero secret guarantee">
             <span class="float-kicker">NON-CUSTODIAL APK</span>
             <strong>0 Secrets</strong>
             <p>Private keys stay in Seed Vault; CoinGecko &amp; Helius keys stay on server.</p>
           </aside>
 
-          <div class="device-stage">
+          <div class="device-stage" data-parallax="0.03" data-parallax-tilt="0.45">
             <div class="device-tabs" role="tablist" aria-label="Interactive App Preview">
               <button class="device-tab active" role="tab" aria-selected="true" data-panel="inbox">01 Inbox</button>
               <button class="device-tab" role="tab" aria-selected="false" data-panel="review">02 Evidence</button>
@@ -132,7 +131,7 @@
             </div>
           </div>
 
-          <aside class="float-card float-right" aria-label="Onchain cleanup proof">
+          <aside class="float-card float-right" data-parallax="0.07" data-parallax-tilt="0.75" aria-label="Onchain cleanup proof">
             <span class="float-kicker">DEVNET CONFIRMED</span>
             <strong>+749,475 lamports</strong>
             <p>Post-tx reconciled cleanup via MWA · Data by CoinGecko API.</p>
@@ -166,7 +165,7 @@
             </article>
           </div>
 
-          <div class="hub-center-phone">
+          <div class="hub-center-phone" data-parallax="0.04" data-parallax-tilt="0.35">
             <img src="screenshots/evidence.png" alt="Haul Onchain Risk and Liquidity Evidence screen" />
           </div>
 
@@ -452,6 +451,8 @@
     </div>
   </footer>
 
+  <script src="assets/vendor/three.min.js"></script>
+  <script src="assets/bg3d.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

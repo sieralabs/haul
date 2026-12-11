@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HAUL — Pitch Deck</title>
   <meta name="description" content="Pitch Deck for HAUL: Seeker Vault Inbox for Solana Mobile, strict 3-number CoinGecko + Jupiter honesty, and verified rent reclaim." />
-  <meta name="theme-color" content="#070b09" />
+  <meta name="theme-color" content="#070b12" />
   <link rel="icon" type="image/jpeg" href="assets/haul-emblem.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,8 +19,7 @@
       <a href="index.html#top" class="brand" aria-label="Haul Home">
         <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
         <span class="brand-wordmark">
-          <span class="brand-name">HAUL</span>
-          <span class="brand-sub">Seeker Vault Inbox</span>
+          <span class="brand-name">haul<span>.</span></span>
         </span>
       </a>
 
@@ -29,14 +28,13 @@
         <a href="index.html#calculator">Estimator</a>
         <a href="index.html#architecture">Architecture</a>
         <a href="index.html#business">Economics</a>
-        <a href="pitch.html" style="color: var(--text-primary);">Pitch Deck</a>
-        <a href="index.html#download">Install</a>
+        <a href="pitch.html" class="active">Pitch Deck</a>
       </nav>
 
       <div class="nav-actions">
         <div class="status-pill" id="backendStatusPill" title="Production Backend Telemetry">
           <span class="status-dot" id="backendStatusDot"></span>
-          <span id="backendStatusText">MAINNET PROXY READY</span>
+          <span id="backendStatusText">Mainnet</span>
         </div>
         <a
           href="https://github.com/sieralabs/haul/releases/download/v0.2.0/app-release.apk"
@@ -50,6 +48,7 @@
         </button>
       </div>
     </div>
+    <div class="scroll-progress-track" aria-hidden="true"><div class="scroll-progress-bar" id="scrollProgress"></div></div>
   </header>
 
   <main class="haul-pitch-main">
@@ -87,6 +86,8 @@
     </div>
   </footer>
 
+  <script src="assets/vendor/three.min.js"></script>
+  <script src="assets/bg3d.js"></script>
   <script src="app.js"></script>
   <script src="pitch.js"></script>
 </body>
