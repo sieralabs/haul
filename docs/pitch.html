@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HAUL — Pitch Deck</title>
+  <meta name="description" content="Pitch Deck for HAUL: institutional Seeker Vault Inbox for Solana Mobile, strict 3-number CoinGecko + Jupiter honesty, and verified rent reclaim." />
+  <meta name="theme-color" content="#090C12" />
+  <link rel="icon" type="image/jpeg" href="assets/haul-emblem.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="pitch.css" />
+</head>
+<body>
+  <div class="grid-backdrop" aria-hidden="true"></div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="index.html#top" class="brand" aria-label="Haul Home">
+        <img src="assets/haul-emblem.jpg" alt="Haul Enterprise Emblem" class="brand-emblem" />
+        <span class="brand-wordmark">
+          <span class="brand-name">HAUL</span>
+          <span class="brand-sub">Seeker Vault Inbox</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="Primary Navigation">
+        <a href="index.html#calculator">Rent Estimator</a>
+        <a href="index.html#capabilities">Capabilities</a>
+        <a href="index.html#architecture">Zero-Trust</a>
+        <a href="index.html#business">Ecosystem</a>
+        <a href="pitch.html" style="color: var(--text-primary);">Pitch Deck</a>
+        <a href="index.html#download">Install</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="status-pill" id="backendStatusPill" title="Production Backend Telemetry">
+          <span class="status-dot" id="backendStatusDot"></span>
+          <span id="backendStatusText">MAINNET PROXY READY</span>
+        </div>
+        <a
+          href="https://github.com/sieralabs/haul/releases/download/v0.2.0/app-release.apk"
+          class="btn btn-primary btn-sm"
+          download
+        >
+          Download APK
+        </a>
+        <button class="mobile-toggle" id="mobileToggle" aria-label="Toggle Menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="7" x2="21" y2="7"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="17" x2="21" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="haul-pitch-main">
+    <div id="hp-pitch-root"></div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-inner">
+        <a href="index.html#top" class="brand">
+          <img src="assets/haul-emblem.jpg" alt="Haul Emblem" class="brand-emblem" />
+          <span class="brand-wordmark">
+            <span class="brand-name">HAUL</span>
+            <span class="brand-sub">By Siera Labs</span>
+          </span>
+        </a>
+
+        <div class="footer-links">
+          <a href="pitch.html">Pitch Deck</a>
+          <a href="https://github.com/sieralabs/haul" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/sieralabs/haul/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://haul.sieralabs.com/health" target="_blank" rel="noopener noreferrer">API Health</a>
+          <a href="https://github.com/sieralabs/haul/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Data by CoinGecko API • Built for Solana Mobile Seeker</span>
+        <span>Zero private keys on server • Zero API keys in APK</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+  <script src="pitch.js"></script>
+</body>
+</html>
