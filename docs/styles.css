@@ -145,18 +145,20 @@ img {
   color: var(--emerald);
   text-transform: uppercase;
   margin-top: 2px;
+  white-space: nowrap;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 20px;
 }
 
 .nav-links a {
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
+  white-space: nowrap;
   transition: color 0.2s ease;
 }
 
@@ -181,6 +183,7 @@ img {
   font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .status-dot {
@@ -213,6 +216,7 @@ img {
   border: 1px solid transparent;
   transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
   min-height: 48px;
+  white-space: nowrap;
 }
 
 .btn:active {
