@@ -32,6 +32,6 @@ export function registerReceiptRoutes(app: FastifyInstance, deps: {
     const stored = actions.getReceipt(params.signature);
     if (!stored) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
     if (optionalMatchingSession(request, stored.walletAddress, stored.network)) return actions.refreshReceipt(params.signature);
-    return { ...stored, accountsClosed: [], retainedHoldings: [], grossReclaimLamports: null };
+    return { ...stored, accountsClosed: [], retainedHoldings: [], grossReclaimLamports: null, detailsRedacted: true };
   });
 }

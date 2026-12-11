@@ -200,6 +200,10 @@ export HAUL_RELEASE_KEY_PASSWORD=...
 bash scripts/verify-apk-no-secrets.sh app/build/outputs/apk/release/app-release.apk
 ```
 
+#### Receipt-History Rollback Procedure
+
+Receipt history is evidence, so a rollback must preserve app data. Do not uninstall Haul or clear its storage during a downgrade. For compatible same-signed debug builds, install the older APK in place with `adb install -r -d`, then reinstall the current APK in place with `adb install -r`; the current app reimports the on-device JSONL receipt archive if the older Room build discarded its v2 database. If Android blocks an in-place downgrade, there is no supported rollback path after uninstalling or clearing data. The Robolectric rollback test covers archive preservation and restoration after database loss.
+
 ### 3. Enterprise Download Landing Page (`/docs`)
 
 Open `docs/index.html` directly in any browser, or enable **GitHub Pages** (`Settings → Pages → Branch: main → Folder: /docs`) for instant static deployment.

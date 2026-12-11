@@ -148,6 +148,7 @@ data class ReceiptDto(
     val explorerUrl: String,
     val createdAt: String,
     val confirmedAt: String? = null,
+    val detailsRedacted: Boolean = false,
 )
 
 @Serializable

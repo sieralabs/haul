@@ -61,7 +61,7 @@ class HaulRepository(
     fun receiptHistory(walletAddress: String?, network: String): Flow<List<ReceiptDto>> {
         if (walletAddress.isNullOrBlank()) return flowOf(emptyList())
         return flow {
-            restoreReceiptHistoryBackup()
+            runCatching { restoreReceiptHistoryBackup() }
             db.receiptHistory().observeScoped(walletAddress, network).collect { rows ->
                 emit(rows.mapNotNull { row ->
                     runCatching { json.decodeFromString(ReceiptDto.serializer(), row.payloadJson) }.getOrNull()
@@ -73,7 +73,7 @@ class HaulRepository(
     fun receiptLedgerTotals(walletAddress: String?, network: String): Flow<ReceiptLedgerTotals> {
         if (walletAddress.isNullOrBlank()) return flowOf(ReceiptLedgerTotals(0L, 0))
         return flow {
-            restoreReceiptHistoryBackup()
+            runCatching { restoreReceiptHistoryBackup() }
             db.receiptHistory().observeScopedTotals(walletAddress, network).collect { emit(it) }
         }
     }
@@ -95,6 +95,7 @@ class HaulRepository(
             accountsClosedCount = receipt.accountsClosed.size,
             payloadJson = json.encodeToString(ReceiptDto.serializer(), receipt),
             recordedAtMillis = timestamp,
+            detailsRedacted = receipt.detailsRedacted,
         )
     }
 
@@ -112,7 +113,7 @@ class HaulRepository(
                     replaced = true
                     val existingIsTerminal = existingReceipt.status == "confirmed" || existingReceipt.status == "failed"
                     val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
-                    if (existingIsTerminal && !incomingIsTerminal) line else encoded
+                    if ((existingIsTerminal && !incomingIsTerminal) || (!existingReceipt.detailsRedacted && receipt.detailsRedacted)) line else encoded
                 }
             }
             val temporary = File(receiptBackupFile.parentFile, receiptBackupFile.name + ".tmp")
@@ -133,7 +134,8 @@ class HaulRepository(
             val stored = db.receiptHistory().get(receipt.signature)
             val storedIsTerminal = stored?.status == "confirmed" || stored?.status == "failed"
             val backupIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
-            if (stored == null || (!storedIsTerminal && backupIsTerminal)) {
+            val backupWouldLoseDetails = stored?.detailsRedacted == false && receipt.detailsRedacted
+            if ((stored == null || (!storedIsTerminal && backupIsTerminal)) && !backupWouldLoseDetails) {
                 db.receiptHistory().upsert(receiptEntity(receipt))
             }
         }

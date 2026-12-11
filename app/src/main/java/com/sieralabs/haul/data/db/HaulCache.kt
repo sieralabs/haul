@@ -34,6 +34,7 @@ data class ReceiptHistoryEntity(
     val accountsClosedCount: Int,
     val payloadJson: String,
     val recordedAtMillis: Long,
+    val detailsRedacted: Boolean = false,
 )
 
 @Dao
@@ -65,11 +66,12 @@ abstract class ReceiptHistoryDao {
             confirmedNetLamports = :confirmedNetLamports,
             accountsClosedCount = :accountsClosedCount,
             payloadJson = :payloadJson,
-            recordedAtMillis = :recordedAtMillis
+            recordedAtMillis = :recordedAtMillis,
+            detailsRedacted = :detailsRedacted
         WHERE signature = :signature
           AND NOT (
-              status IN ('confirmed', 'failed')
-              AND :status IN ('pending', 'expired')
+              (status IN ('confirmed', 'failed') AND :status IN ('pending', 'expired'))
+              OR (detailsRedacted = 0 AND :detailsRedacted = 1)
           )
         """,
     )
@@ -83,6 +85,7 @@ abstract class ReceiptHistoryDao {
         accountsClosedCount: Int,
         payloadJson: String,
         recordedAtMillis: Long,
+        detailsRedacted: Boolean,
     ): Int
 
     @Transaction
@@ -98,6 +101,7 @@ abstract class ReceiptHistoryDao {
             accountsClosedCount = receipt.accountsClosedCount,
             payloadJson = receipt.payloadJson,
             recordedAtMillis = receipt.recordedAtMillis,
+            detailsRedacted = receipt.detailsRedacted,
         )
         return requireNotNull(get(receipt.signature))
     }
@@ -125,7 +129,7 @@ abstract class ReceiptHistoryDao {
 
 @Database(
     entities = [InventorySnapshotEntity::class, ReceiptHistoryEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class HaulCacheDatabase : RoomDatabase() {
@@ -156,9 +160,15 @@ abstract class HaulCacheDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipt_history ADD COLUMN detailsRedacted INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): HaulCacheDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, HaulCacheDatabase::class.java, "haul-cache.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

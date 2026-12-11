@@ -101,6 +101,7 @@ describe('API safety boundaries', () => {
     expect(response.json().accountsClosed).toEqual([]);
     expect(response.json().retainedHoldings).toEqual([]);
     expect(response.json().grossReclaimLamports).toBeNull();
+    expect(response.json().detailsRedacted).toBe(true);
     expect(instance.db.getReceipt(signature)?.status).toBe('pending');
   });
 

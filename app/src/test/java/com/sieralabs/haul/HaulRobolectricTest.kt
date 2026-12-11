@@ -175,6 +175,15 @@ class HaulRobolectricTest {
             val accepted = firstRepository.saveReceiptHistory(receiptDto("BackupSig", status = "pending", confirmedNetLamports = null))
             assertEquals("confirmed", accepted.status)
             assertEquals(500L, accepted.confirmedNetLamports)
+            val redactedAccepted = firstRepository.saveReceiptHistory(
+                receiptDto("BackupSig", status = "confirmed", confirmedNetLamports = 500L).copy(
+                    accountsClosed = emptyList(),
+                    retainedHoldings = emptyList(),
+                    detailsRedacted = true,
+                ),
+            )
+            assertFalse(redactedAccepted.detailsRedacted)
+            assertEquals(listOf("Account"), redactedAccepted.accountsClosed)
         } finally {
             firstDb.close()
         }
@@ -186,6 +195,7 @@ class HaulRobolectricTest {
             val restored = restoredDb.receiptHistory().get("BackupSig")
             assertEquals("confirmed", restored?.status)
             assertEquals(500L, restored?.confirmedNetLamports)
+            assertTrue(restored?.payloadJson?.contains("Account") == true)
         } finally {
             restoredDb.close()
             backupFile.delete()
