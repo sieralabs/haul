@@ -51,7 +51,7 @@ export class JupiterClient {
       inAmountRaw: String(payload.inAmount ?? amountRaw),
       outAmountRaw: String(payload.outAmount),
       minimumReceivedRaw: String(payload.otherAmountThreshold ?? payload.outAmount),
-      priceImpactPct: payload.priceImpactPct === undefined ? null : Number(payload.priceImpactPct),
+      priceImpactPct: payload.priceImpactPct === undefined ? null : Number(payload.priceImpactPct) * 100,
       routePlan: payload.routePlan ?? null,
       raw: payload,
     };

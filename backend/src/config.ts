@@ -40,7 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (config.HELIUS_WEBHOOK_PUBLIC_URL && !config.HELIUS_WEBHOOK_PUBLIC_URL.startsWith('https://')) {
     throw new Error('HELIUS_WEBHOOK_PUBLIC_URL must use HTTPS before wallet subscriptions are registered');
   }
-  const placeholders = new Set(['replace-me', 'change-me', 'changeme', 'example', 'placeholder']);
+  const placeholders = new Set(['replace-me', 'change-me', 'changeme', 'example', 'placeholder', 'use-a-random-secret']);
   if (config.HELIUS_WEBHOOK_AUTH_HEADER && placeholders.has(config.HELIUS_WEBHOOK_AUTH_HEADER.toLowerCase())) {
     throw new Error('HELIUS_WEBHOOK_AUTH_HEADER is a placeholder; use a random secret or leave it empty to disable ingestion');
   }

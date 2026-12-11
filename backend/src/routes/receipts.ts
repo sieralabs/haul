@@ -23,7 +23,8 @@ export function registerReceiptRoutes(app: FastifyInstance, deps: {
       grossReclaimLamports: z.number().int().nonnegative().optional(),
     }).parse(request.body);
     requireWalletSession(request, body.owner, body.network);
-    return actions.recordReceipt(body);
+    const receipt = await actions.recordReceipt(body);
+    return { ...receipt, detailsRedacted: false };
   });
 
   app.get('/v1/receipts/:signature', async (request) => {
@@ -31,7 +32,10 @@ export function registerReceiptRoutes(app: FastifyInstance, deps: {
     z.object({ owner: solanaAddressSchema.optional(), network: networkSchema.default('mainnet').optional() }).parse(request.query);
     const stored = actions.getReceipt(params.signature);
     if (!stored) throw new HttpError(404, 'RECEIPT_NOT_FOUND', 'receipt is not recorded');
-    if (optionalMatchingSession(request, stored.walletAddress, stored.network)) return actions.refreshReceipt(params.signature);
-    return { ...stored, accountsClosed: [], retainedHoldings: [], grossReclaimLamports: null };
+    if (optionalMatchingSession(request, stored.walletAddress, stored.network)) {
+      const receipt = await actions.refreshReceipt(params.signature);
+      return { ...receipt, detailsRedacted: false };
+    }
+    return { ...stored, accountsClosed: [], retainedHoldings: [], grossReclaimLamports: null, detailsRedacted: true };
   });
 }

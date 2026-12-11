@@ -101,7 +101,19 @@ describe('API safety boundaries', () => {
     expect(response.json().accountsClosed).toEqual([]);
     expect(response.json().retainedHoldings).toEqual([]);
     expect(response.json().grossReclaimLamports).toBeNull();
+    expect(response.json().detailsRedacted).toBe(true);
     expect(instance.db.getReceipt(signature)?.status).toBe('pending');
+
+    instance.db.upsertReceipt({ ...instance.db.getReceipt(signature)!, status: 'confirmed' });
+    instance.db.createSession(createHash('sha256').update('receipt-token').digest('hex'), wallet, 'devnet', Date.now() + 60_000);
+    const authorized = await instance.server.inject({
+      method: 'GET',
+      url: `/v1/receipts/${signature}`,
+      headers: { authorization: 'Bearer receipt-token' },
+    });
+    expect(authorized.statusCode).toBe(200);
+    expect(authorized.json().detailsRedacted).toBe(false);
+    expect(authorized.json().accountsClosed).toEqual(['client-reported-account']);
   });
 
   it('ingests an authenticated webhook transaction atomically', async () => {
