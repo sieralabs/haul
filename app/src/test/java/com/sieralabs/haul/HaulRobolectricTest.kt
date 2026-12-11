@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.sieralabs.haul.data.HaulRepository
 import com.sieralabs.haul.data.api.HaulApiClient
 import com.sieralabs.haul.data.api.ReceiptDto
+import com.sieralabs.haul.data.api.decodeStoredReceiptPayload
 import com.sieralabs.haul.data.db.HaulCacheDatabase
 import com.sieralabs.haul.data.db.ReceiptHistoryEntity
 import com.sieralabs.haul.ui.share.RECEIPT_CARD_HEIGHT
@@ -20,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -160,6 +162,16 @@ class HaulRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun legacyStoredReceiptPayload_withoutProvenance_defaultsToFullDetails() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacy = """{"signature":"LegacySig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","accountsClosed":["Account"],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/LegacySig","createdAt":"2026-05-22T12:00:00Z"}"""
+        val explicitRedacted = """{"signature":"RedactedSig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","accountsClosed":[],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/RedactedSig","createdAt":"2026-05-22T12:00:00Z","detailsRedacted":true}"""
+
+        assertFalse(decodeStoredReceiptPayload(json, legacy).detailsRedacted)
+        assertTrue(decodeStoredReceiptPayload(json, explicitRedacted).detailsRedacted)
     }
 
     @Test

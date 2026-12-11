@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import com.sieralabs.haul.data.api.ReceiptDto
+import com.sieralabs.haul.data.api.decodeStoredReceiptPayload
 import kotlinx.serialization.json.Json
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -54,11 +55,11 @@ data class ReceiptLedgerTotals(
     val accountsClosed: Int,
 )
 
-private val receiptPayloadJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
+private val receiptPayloadJson = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
 private fun mergeRedactedReceiptPayload(stored: ReceiptHistoryEntity, incoming: ReceiptHistoryEntity): ReceiptHistoryEntity {
-    val storedReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), stored.payloadJson) }.getOrNull() ?: return incoming
-    val incomingReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), incoming.payloadJson) }.getOrNull() ?: return incoming
+    val storedReceipt = runCatching { decodeStoredReceiptPayload(receiptPayloadJson, stored.payloadJson).copy(detailsRedacted = stored.detailsRedacted) }.getOrNull() ?: return incoming
+    val incomingReceipt = runCatching { decodeStoredReceiptPayload(receiptPayloadJson, incoming.payloadJson).copy(detailsRedacted = incoming.detailsRedacted) }.getOrNull() ?: return incoming
     val canReuseVerifiedDetails = storedReceipt.status == "confirmed" && incomingReceipt.status == "confirmed"
     val mergedReceipt = if (canReuseVerifiedDetails) {
         incomingReceipt.copy(

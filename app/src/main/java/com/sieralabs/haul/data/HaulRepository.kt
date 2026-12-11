@@ -9,6 +9,7 @@ import com.sieralabs.haul.data.api.GenesisLaneDto
 import com.sieralabs.haul.data.api.HaulApiClient
 import com.sieralabs.haul.data.api.InventoryResponseDto
 import com.sieralabs.haul.data.api.ReceiptDto
+import com.sieralabs.haul.data.api.decodeStoredReceiptPayload
 import com.sieralabs.haul.data.api.ReceiptRequest
 import com.sieralabs.haul.data.api.SellPreparationDto
 import com.sieralabs.haul.data.api.SkrPanelDto
@@ -46,7 +47,7 @@ class HaulRepository(
     companion object {
         private val receiptBackupLock = Any()
     }
-    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
     private val watchAddressKey = stringPreferencesKey("watch_address")
     private val networkKey = stringPreferencesKey("network")
     private val lastActiveAddressKey = stringPreferencesKey("last_active_address")
@@ -94,7 +95,7 @@ class HaulRepository(
             runCatching { restoreReceiptHistoryBackup() }
             db.receiptHistory().observeScoped(walletAddress, network).collect { rows ->
                 emit(rows.mapNotNull { row ->
-                    runCatching { json.decodeFromString(ReceiptDto.serializer(), row.payloadJson) }.getOrNull()
+                    runCatching { decodeStoredReceiptPayload(json, row.payloadJson).copy(detailsRedacted = row.detailsRedacted) }.getOrNull()
                 })
             }
         }
@@ -136,7 +137,7 @@ class HaulRepository(
             var replaced = false
             val merged = existingLines.mapNotNull { line ->
                 if (line.isBlank()) return@mapNotNull null
-                val existingReceipt = runCatching { json.decodeFromString(ReceiptDto.serializer(), line) }.getOrNull() ?: return@mapNotNull null
+                val existingReceipt = runCatching { decodeStoredReceiptPayload(json, line) }.getOrNull() ?: return@mapNotNull null
                 if (existingReceipt.signature != receipt.signature) {
                     line
                 } else {
@@ -168,7 +169,7 @@ class HaulRepository(
             if (receiptBackupFile.isFile) receiptBackupFile.readLines() else emptyList()
         }
         lines.filter { it.isNotBlank() }.forEach { line ->
-            val receipt = runCatching { json.decodeFromString(ReceiptDto.serializer(), line) }.getOrNull() ?: return@forEach
+            val receipt = runCatching { decodeStoredReceiptPayload(json, line) }.getOrNull() ?: return@forEach
             val stored = db.receiptHistory().get(receipt.signature)
             val storedIsTerminal = stored?.status == "confirmed" || stored?.status == "failed"
             val backupIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
@@ -183,7 +184,7 @@ class HaulRepository(
         val entity = receiptEntity(receipt)
         persistReceiptBackup(receipt)
         val acceptedEntity = db.receiptHistory().upsert(entity)
-        return runCatching { json.decodeFromString(ReceiptDto.serializer(), acceptedEntity.payloadJson) }.getOrDefault(receipt)
+        return runCatching { decodeStoredReceiptPayload(json, acceptedEntity.payloadJson).copy(detailsRedacted = acceptedEntity.detailsRedacted) }.getOrDefault(receipt)
     }
 
     suspend fun setWatchAddress(address: String?) {
