@@ -165,12 +165,12 @@ class HaulRobolectricTest {
     }
 
     @Test
-    fun legacyStoredReceiptPayload_withoutProvenance_defaultsToFullDetails() {
+    fun storedReceiptPayload_withoutProvenance_staysIncomplete() {
         val json = Json { ignoreUnknownKeys = true }
         val legacy = """{"signature":"LegacySig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","accountsClosed":["Account"],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/LegacySig","createdAt":"2026-05-22T12:00:00Z"}"""
         val explicitRedacted = """{"signature":"RedactedSig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","accountsClosed":[],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/RedactedSig","createdAt":"2026-05-22T12:00:00Z","detailsRedacted":true}"""
 
-        assertFalse(decodeStoredReceiptPayload(json, legacy).detailsRedacted)
+        assertTrue(decodeStoredReceiptPayload(json, legacy).detailsRedacted)
         assertTrue(decodeStoredReceiptPayload(json, explicitRedacted).detailsRedacted)
     }
 

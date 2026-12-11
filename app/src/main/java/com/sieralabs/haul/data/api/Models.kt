@@ -2,7 +2,6 @@ package com.sieralabs.haul.data.api
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class JupiterRouteDto(
@@ -153,12 +152,8 @@ data class ReceiptDto(
     val detailsRedacted: Boolean = true,
 )
 
-internal fun decodeStoredReceiptPayload(json: Json, payloadJson: String): ReceiptDto {
-    val element = json.parseToJsonElement(payloadJson)
-    val receipt = json.decodeFromJsonElement(ReceiptDto.serializer(), element)
-    val hasExplicitProvenance = (element as? JsonObject)?.containsKey("detailsRedacted") == true
-    return if (hasExplicitProvenance) receipt else receipt.copy(detailsRedacted = false)
-}
+internal fun decodeStoredReceiptPayload(json: Json, payloadJson: String): ReceiptDto =
+    json.decodeFromString(ReceiptDto.serializer(), payloadJson)
 
 @Serializable
 data class GenesisTokenDto(
