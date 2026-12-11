@@ -113,142 +113,20 @@
           <div class="device-stage">
             <div class="device-tabs" role="tablist" aria-label="Interactive App Preview">
               <button class="device-tab active" role="tab" aria-selected="true" data-panel="inbox">01 Inbox</button>
-              <button class="device-tab" role="tab" aria-selected="false" data-panel="review">02 Pre-Sign</button>
-              <button class="device-tab" role="tab" aria-selected="false" data-panel="receipt">03 Receipt</button>
+              <button class="device-tab" role="tab" aria-selected="false" data-panel="review">02 Evidence</button>
+              <button class="device-tab" role="tab" aria-selected="false" data-panel="receipt">03 Genesis</button>
             </div>
 
             <div class="seeker-frame">
-              <div class="seeker-screen">
-                <div class="phone-status">
-                  <span>9:41</span>
-                  <span class="phone-notch" aria-hidden="true"></span>
-                  <span style="color: var(--emerald);">SEEKER 5G</span>
-                </div>
-
-                <!-- PANEL 1: INBOX -->
+              <div class="seeker-screen seeker-screen-real">
                 <div class="phone-panel active" id="panel-inbox">
-                  <div class="mini-hero-card">
-                    <div class="mini-row">
-                      <span class="mini-badge emerald">● SEEKER CONNECTED</span>
-                      <span class="mini-badge sky">MAINNET</span>
-                    </div>
-                    <div class="mini-sol">+0.024471 SOL</div>
-                    <div class="mini-sub">12 cleanable token accounts • 1-tap rent sweep</div>
-                  </div>
-
-                  <div class="mini-token-card">
-                    <div class="mini-row">
-                      <div>
-                        <strong>BONKDROP</strong>
-                        <div class="mono mini-muted">SPL • 18,400.00 • Rent 0.002039 SOL</div>
-                      </div>
-                      <span class="mini-badge emerald">GT 84</span>
-                    </div>
-                    <div class="mini-3num">
-                      <div>
-                        <div class="mini-metric-label">Market Mark</div>
-                        <div class="mini-metric-val">$14.82</div>
-                      </div>
-                      <div>
-                        <div class="mini-metric-label">Pool Depth</div>
-                        <div class="mini-metric-val" style="color: var(--sky);">$412.6K</div>
-                      </div>
-                      <div>
-                        <div class="mini-metric-label">Jupiter Out</div>
-                        <div class="mini-metric-val" style="color: var(--emerald);">0.0981 SOL</div>
-                      </div>
-                    </div>
-                    <div class="mini-actions">
-                      <span class="mini-pill keep">KEEP</span>
-                      <span class="mini-pill sell">SELL</span>
-                      <span class="mini-pill burn">BURN</span>
-                    </div>
-                  </div>
-
-                  <div class="mini-token-card">
-                    <div class="mini-row">
-                      <div>
-                        <strong>CLAIM-AIRDROP.IO</strong>
-                        <div class="mono mini-muted">Token-2022 • Rent 0.002039 SOL</div>
-                      </div>
-                      <span class="mini-badge crimson">HONEYPOT</span>
-                    </div>
-                    <div class="mini-3num">
-                      <div>
-                        <div class="mini-metric-label">Market Mark</div>
-                        <div class="mini-metric-val">$0.00</div>
-                      </div>
-                      <div>
-                        <div class="mini-metric-label">Pool Depth</div>
-                        <div class="mini-metric-val" style="color: var(--crimson);">$18</div>
-                      </div>
-                      <div>
-                        <div class="mini-metric-label">Jupiter Out</div>
-                        <div class="mini-metric-val">No Route</div>
-                      </div>
-                    </div>
-                    <div class="mini-actions">
-                      <span class="mini-pill keep">KEEP</span>
-                      <span class="mini-pill disabled">NO ROUTE</span>
-                      <span class="mini-pill burn">BURN + SOL</span>
-                    </div>
-                  </div>
+                  <img class="hero-apk-shot" src="screenshots/inbox.png" alt="Haul Seeker Vault Inbox real APK v0.2.0 screenshot" />
                 </div>
-
-                <!-- PANEL 2: PRE-SIGN -->
                 <div class="phone-panel" id="panel-review">
-                  <div class="mini-hero-card">
-                    <div class="mini-row">
-                      <span class="mini-badge amber">PRE-SIGN SIMULATION</span>
-                      <span class="mono mini-muted">≤ 12 ACCTS</span>
-                    </div>
-                    <div class="mini-sol">+0.016309 SOL</div>
-                    <div class="mini-sub">Net SOL after 0.000005 SOL base fee</div>
-                  </div>
-
-                  <div class="mini-token-card">
-                    <div class="mini-row" style="margin-bottom: 8px;">
-                      <strong class="mini-caps">Selected Batch (8 Accounts)</strong>
-                      <span class="mini-badge emerald">SIMULATED OK</span>
-                    </div>
-                    <div class="mini-check-list">
-                      <div><span>Program verified</span><strong>SPL + Token-2022</strong></div>
-                      <div><span>Instructions</span><strong>burnChecked → closeAccount</strong></div>
-                      <div><span>Protected untouched</span><strong>wSOL, SKR, SGT, Pinned</strong></div>
-                      <div><span>Platform fee</span><strong style="color: var(--emerald);">0% (Hackathon)</strong></div>
-                    </div>
-                  </div>
-
-                  <div class="mini-sign-cta">Approve in Seed Vault →</div>
+                  <img class="hero-apk-shot" src="screenshots/evidence.png" alt="Haul Onchain Risk Evidence real APK v0.2.0 screenshot" />
                 </div>
-
-                <!-- PANEL 3: RECEIPT -->
                 <div class="phone-panel" id="panel-receipt">
-                  <div class="mini-hero-card">
-                    <div class="mini-row">
-                      <span class="mini-badge emerald">✓ CONFIRMED ONCHAIN</span>
-                      <span class="mono mini-muted">1080×1350 PNG</span>
-                    </div>
-                    <div class="mini-sol">+0.016309 SOL</div>
-                    <div class="mini-sub">Reconciled from post-tx chain balance</div>
-                  </div>
-
-                  <div class="mini-token-card">
-                    <div class="mini-row" style="margin-bottom: 6px;">
-                      <strong class="mini-caps">All-Time Haul Ledger</strong>
-                      <span class="mini-badge sky">ROOM V2</span>
-                    </div>
-                    <div class="mini-3num" style="grid-template-columns: 1fr 1fr;">
-                      <div>
-                        <div class="mini-metric-label">Total Reclaimed</div>
-                        <div class="mini-metric-val" style="color: var(--emerald);">+0.1427 SOL</div>
-                      </div>
-                      <div>
-                        <div class="mini-metric-label">Accounts Closed</div>
-                        <div class="mini-metric-val">70 Closed</div>
-                      </div>
-                    </div>
-                  </div>
+                  <img class="hero-apk-shot" src="screenshots/genesis.png" alt="Haul Verified Seeker Genesis Lane real APK v0.2.0 screenshot" />
                 </div>
               </div>
             </div>
