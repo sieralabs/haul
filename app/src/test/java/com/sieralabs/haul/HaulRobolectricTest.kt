@@ -175,6 +175,63 @@ class HaulRobolectricTest {
     }
 
     @Test
+    fun redactedSave_preservesAmbiguousArchiveDetailsWithoutCompletingThem() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        val db = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            backupFile.writeText("""{"signature":"LegacyArchiveSig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","confirmedNetLamports":500,"accountsClosed":["LegacyAccount"],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/LegacyArchiveSig","createdAt":"2026-05-22T12:00:00Z"}""" + "\n")
+            val repository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), db)
+            repository.saveReceiptHistory(
+                receiptDto("LegacyArchiveSig", status = "confirmed", confirmedNetLamports = 500L).copy(
+                    accountsClosed = emptyList(),
+                    retainedHoldings = emptyList(),
+                    detailsRedacted = true,
+                ),
+            )
+
+            val archived = decodeStoredReceiptPayload(Json { ignoreUnknownKeys = true }, backupFile.readLines().single())
+            assertTrue(archived.detailsRedacted)
+            assertEquals(listOf("LegacyAccount"), archived.accountsClosed)
+        } finally {
+            db.close()
+            backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        }
+    }
+
+    @Test
+    fun redactedSave_repairsArchiveFromVerifiedRoomDetails() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        val db = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repository = HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), db)
+            repository.saveReceiptHistory(receiptDto("RepairArchiveSig", status = "confirmed", confirmedNetLamports = 500L))
+            backupFile.writeText("""{"signature":"RepairArchiveSig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","confirmedNetLamports":500,"accountsClosed":[],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/RepairArchiveSig","createdAt":"2026-05-22T12:00:00Z","detailsRedacted":true}""" + "\n")
+            repository.saveReceiptHistory(
+                receiptDto("RepairArchiveSig", status = "confirmed", confirmedNetLamports = 500L).copy(
+                    accountsClosed = emptyList(),
+                    retainedHoldings = emptyList(),
+                    detailsRedacted = true,
+                ),
+            )
+
+            val archived = decodeStoredReceiptPayload(Json { ignoreUnknownKeys = true }, backupFile.readLines().single())
+            assertFalse(archived.detailsRedacted)
+            assertEquals(listOf("Account"), archived.accountsClosed)
+        } finally {
+            db.close()
+            backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        }
+    }
+
+    @Test
     fun redactedTerminalReceipt_advancesStatusWithoutPromotingProvisionalDetails() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")

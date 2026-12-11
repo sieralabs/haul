@@ -60,13 +60,13 @@ private val receiptPayloadJson = Json { ignoreUnknownKeys = true; explicitNulls 
 private fun mergeRedactedReceiptPayload(stored: ReceiptHistoryEntity, incoming: ReceiptHistoryEntity): ReceiptHistoryEntity {
     val storedReceipt = runCatching { decodeStoredReceiptPayload(receiptPayloadJson, stored.payloadJson).copy(detailsRedacted = stored.detailsRedacted) }.getOrNull() ?: return incoming
     val incomingReceipt = runCatching { decodeStoredReceiptPayload(receiptPayloadJson, incoming.payloadJson).copy(detailsRedacted = incoming.detailsRedacted) }.getOrNull() ?: return incoming
-    val canReuseVerifiedDetails = storedReceipt.status == "confirmed" && incomingReceipt.status == "confirmed"
-    val mergedReceipt = if (canReuseVerifiedDetails) {
+    val canReuseConfirmedDetails = storedReceipt.status == "confirmed" && incomingReceipt.status == "confirmed"
+    val mergedReceipt = if (canReuseConfirmedDetails) {
         incomingReceipt.copy(
             accountsClosed = storedReceipt.accountsClosed,
             retainedHoldings = storedReceipt.retainedHoldings,
             grossReclaimLamports = incomingReceipt.grossReclaimLamports ?: storedReceipt.grossReclaimLamports,
-            detailsRedacted = false,
+            detailsRedacted = storedReceipt.detailsRedacted,
         )
     } else {
         incomingReceipt.copy(
@@ -98,7 +98,7 @@ abstract class ReceiptHistoryDao {
         val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
         val merged = when {
             storedIsTerminal && !incomingIsTerminal -> stored
-            !stored.detailsRedacted && receipt.detailsRedacted -> mergeRedactedReceiptPayload(stored, receipt)
+            receipt.detailsRedacted -> mergeRedactedReceiptPayload(stored, receipt)
             else -> receipt
         }
         update(merged)

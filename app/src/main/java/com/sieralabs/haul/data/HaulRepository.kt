@@ -66,13 +66,13 @@ class HaulRepository(
     }
 
     private fun mergeRedactedReceipt(existing: ReceiptDto, incoming: ReceiptDto): ReceiptDto {
-        val canReuseVerifiedDetails = existing.status == "confirmed" && incoming.status == "confirmed"
-        return if (canReuseVerifiedDetails) {
+        val canReuseConfirmedDetails = existing.status == "confirmed" && incoming.status == "confirmed"
+        return if (canReuseConfirmedDetails) {
             incoming.copy(
                 accountsClosed = existing.accountsClosed,
                 retainedHoldings = existing.retainedHoldings,
                 grossReclaimLamports = incoming.grossReclaimLamports ?: existing.grossReclaimLamports,
-                detailsRedacted = false,
+                detailsRedacted = existing.detailsRedacted,
             )
         } else {
             incoming.copy(
@@ -130,24 +130,33 @@ class HaulRepository(
         )
     }
 
-    private fun persistReceiptBackup(receipt: ReceiptDto) {
-        val encoded = json.encodeToString(ReceiptDto.serializer(), receipt)
+    private suspend fun persistReceiptBackup(receipt: ReceiptDto) {
+        val receiptForArchive = if (!receipt.detailsRedacted) {
+            receipt
+        } else {
+            db.receiptHistory().get(receipt.signature)?.let { storedEntity ->
+                runCatching {
+                    decodeStoredReceiptPayload(json, storedEntity.payloadJson).copy(detailsRedacted = storedEntity.detailsRedacted)
+                }.getOrNull()?.let { mergeRedactedReceipt(it, receipt) }
+            } ?: receipt
+        }
+        val encoded = json.encodeToString(ReceiptDto.serializer(), receiptForArchive)
         synchronized(receiptBackupLock) {
             val existingLines = if (receiptBackupFile.isFile) receiptBackupFile.readLines() else emptyList()
             var replaced = false
             val merged = existingLines.mapNotNull { line ->
                 if (line.isBlank()) return@mapNotNull null
                 val existingReceipt = runCatching { decodeStoredReceiptPayload(json, line) }.getOrNull() ?: return@mapNotNull null
-                if (existingReceipt.signature != receipt.signature) {
+                if (existingReceipt.signature != receiptForArchive.signature) {
                     line
                 } else {
                     replaced = true
                     val existingIsTerminal = existingReceipt.status == "confirmed" || existingReceipt.status == "failed"
-                    val incomingIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
+                    val incomingIsTerminal = receiptForArchive.status == "confirmed" || receiptForArchive.status == "failed"
                     val replacement = when {
                         existingIsTerminal && !incomingIsTerminal -> existingReceipt
-                        !existingReceipt.detailsRedacted && receipt.detailsRedacted -> mergeRedactedReceipt(existingReceipt, receipt)
-                        else -> receipt
+                        receiptForArchive.detailsRedacted -> mergeRedactedReceipt(existingReceipt, receiptForArchive)
+                        else -> receiptForArchive
                     }
                     json.encodeToString(ReceiptDto.serializer(), replacement)
                 }
