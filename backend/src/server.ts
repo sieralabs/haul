@@ -8,6 +8,7 @@ import { HaulDatabase } from './db/database.js';
 import { HttpError } from './errors.js';
 import { createSessionGuards } from './http/session.js';
 import { registerActionRoutes } from './routes/actions.js';
+import { registerStaticDocsRoutes } from './routes/docs.js';
 import { registerInventoryRoutes } from './routes/inventory.js';
 import { registerReceiptRoutes } from './routes/receipts.js';
 import { registerSiwsRoutes } from './routes/siws.js';
@@ -141,6 +142,7 @@ export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATA
   registerReceiptRoutes(app, { actions, requireWalletSession, optionalMatchingSession });
   registerSiwsRoutes(app, siws);
   registerWebhookRoutes(app, config, db, webhookRegistry, requireWalletSession);
+  registerStaticDocsRoutes(app);
 
   return { config, db, server: app };
 }

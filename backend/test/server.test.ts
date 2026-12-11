@@ -173,4 +173,24 @@ describe('API safety boundaries', () => {
     const response = await instance.server.inject({ method: 'POST', url: '/v1/webhooks/helius', payload: [] });
     expect(response.statusCode).toBe(503);
   });
+
+  it('serves the landing page, pitch deck, and static assets safely on / and /pitch', async () => {
+    instance = buildServer(config);
+    const home = await instance.server.inject({ method: 'GET', url: '/' });
+    expect(home.statusCode).toBe(200);
+    expect(home.headers['content-type']).toContain('text/html');
+    expect(home.body).toContain('href="pitch.html"');
+
+    const pitch = await instance.server.inject({ method: 'GET', url: '/pitch' });
+    expect(pitch.statusCode).toBe(200);
+    expect(pitch.headers['content-type']).toContain('text/html');
+    expect(pitch.body).toContain('hp-pitch-root');
+
+    const css = await instance.server.inject({ method: 'GET', url: '/pitch.css' });
+    expect(css.statusCode).toBe(200);
+    expect(css.headers['content-type']).toContain('text/css');
+
+    const traversal = await instance.server.inject({ method: 'GET', url: '/assets/../../backend/package.json' });
+    expect(traversal.statusCode).toBe(404);
+  });
 });
