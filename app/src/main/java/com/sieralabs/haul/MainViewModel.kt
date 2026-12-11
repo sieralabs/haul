@@ -396,7 +396,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun persistReceiptAndMaintainRecovery(receipt: ReceiptDto, request: ReceiptRequest): ReceiptDto? {
         val acceptedReceipt = runCatching { repository.saveReceiptHistory(receipt) }.getOrNull()
-        if (acceptedReceipt != null && acceptedReceipt.status != "pending" && acceptedReceipt.status != "expired" && !acceptedReceipt.detailsRedacted) {
+        if (acceptedReceipt != null && acceptedReceipt.status != "pending" && acceptedReceipt.status != "expired" && (!acceptedReceipt.detailsRedacted || acceptedReceipt.status == "failed")) {
             repository.clearPendingRecovery(request.signature)
             recoveryBackoffAttempts.remove(request.signature)
         } else if (receipt.status != "pending" && receipt.status != "expired") {

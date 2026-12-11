@@ -64,12 +64,23 @@ class HaulRepository(
         }
     }
 
-    private fun mergeRedactedReceipt(existing: ReceiptDto, incoming: ReceiptDto): ReceiptDto = incoming.copy(
-        accountsClosed = existing.accountsClosed,
-        retainedHoldings = existing.retainedHoldings,
-        grossReclaimLamports = incoming.grossReclaimLamports ?: existing.grossReclaimLamports,
-        detailsRedacted = false,
-    )
+    private fun mergeRedactedReceipt(existing: ReceiptDto, incoming: ReceiptDto): ReceiptDto {
+        val canReuseVerifiedDetails = existing.status == "confirmed" && incoming.status == "confirmed"
+        return if (canReuseVerifiedDetails) {
+            incoming.copy(
+                accountsClosed = existing.accountsClosed,
+                retainedHoldings = existing.retainedHoldings,
+                grossReclaimLamports = incoming.grossReclaimLamports ?: existing.grossReclaimLamports,
+                detailsRedacted = false,
+            )
+        } else {
+            incoming.copy(
+                accountsClosed = emptyList(),
+                retainedHoldings = emptyList(),
+                detailsRedacted = true,
+            )
+        }
+    }
 
     val watchAddress: Flow<String?> = appContext.haulDataStore.data.map { it[watchAddressKey] }
     val network: Flow<String> = appContext.haulDataStore.data.map { it[networkKey] ?: "mainnet" }
@@ -161,7 +172,8 @@ class HaulRepository(
             val stored = db.receiptHistory().get(receipt.signature)
             val storedIsTerminal = stored?.status == "confirmed" || stored?.status == "failed"
             val backupIsTerminal = receipt.status == "confirmed" || receipt.status == "failed"
-            if (stored == null || (!storedIsTerminal && backupIsTerminal)) {
+            val backupRestoresDetails = stored?.detailsRedacted == true && !receipt.detailsRedacted
+            if (stored == null || (!storedIsTerminal && backupIsTerminal) || backupRestoresDetails) {
                 db.receiptHistory().upsert(receiptEntity(receipt))
             }
         }

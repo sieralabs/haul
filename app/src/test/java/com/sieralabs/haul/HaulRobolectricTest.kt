@@ -163,7 +163,7 @@ class HaulRobolectricTest {
     }
 
     @Test
-    fun redactedTerminalReceipt_mergesStoredDetailsAndAdvancesStatus() = runBlocking {
+    fun redactedTerminalReceipt_advancesStatusWithoutPromotingProvisionalDetails() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
         backupFile.delete()
@@ -181,14 +181,49 @@ class HaulRobolectricTest {
             )
 
             assertEquals("confirmed", accepted.status)
-            assertFalse(accepted.detailsRedacted)
-            assertEquals(listOf("Account"), accepted.accountsClosed)
+            assertTrue(accepted.detailsRedacted)
+            assertEquals(emptyList<String>(), accepted.accountsClosed)
             assertEquals(500L, accepted.confirmedNetLamports)
             val stored = db.receiptHistory().get("RedactedMergeSig")
             assertEquals("confirmed", stored?.status)
-            assertEquals(1, stored?.accountsClosedCount)
+            assertEquals(0, stored?.accountsClosedCount)
         } finally {
             db.close()
+            backupFile.delete()
+            File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        }
+    }
+
+    @Test
+    fun receiptBackup_restoresFullDetailsOverRedactedTerminalRow() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.filesDir, "receipt-history-backup.jsonl")
+        backupFile.delete()
+        File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
+        val fullDb = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), fullDb)
+                .saveReceiptHistory(receiptDto("RestoreFullSig", status = "confirmed", confirmedNetLamports = 500L))
+        } finally {
+            fullDb.close()
+        }
+
+        val redactedDb = Room.inMemoryDatabaseBuilder(context, HaulCacheDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            redactedDb.receiptHistory().upsert(
+                receiptEntity("RestoreFullSig", status = "confirmed", network = "mainnet", confirmedNetLamports = 500L).copy(
+                    payloadJson = """{"signature":"RestoreFullSig","walletAddress":"Wallet","network":"mainnet","action":"burn-close","confirmedNetLamports":500,"accountsClosed":[],"retainedHoldings":[],"status":"confirmed","explorerUrl":"https://explorer.solana.com/tx/RestoreFullSig","createdAt":"2026-05-22T12:00:00Z","detailsRedacted":true}""",
+                    detailsRedacted = true,
+                ),
+            )
+            HaulRepository(context, HaulApiClient("http://127.0.0.1:3013"), redactedDb).restoreReceiptHistoryBackup()
+
+            val restored = redactedDb.receiptHistory().get("RestoreFullSig")
+            assertEquals(false, restored?.detailsRedacted)
+            assertEquals(1, restored?.accountsClosedCount)
+            assertTrue(restored?.payloadJson?.contains("Account") == true)
+        } finally {
+            redactedDb.close()
             backupFile.delete()
             File(context.filesDir, "receipt-history-backup.jsonl.complete").delete()
         }
@@ -246,6 +281,7 @@ class HaulRobolectricTest {
         status = status,
         explorerUrl = "https://explorer.solana.com/tx/$signature",
         createdAt = "2026-05-22T12:00:00Z",
+        detailsRedacted = false,
     )
 
     private fun receiptEntity(

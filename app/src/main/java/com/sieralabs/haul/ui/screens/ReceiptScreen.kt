@@ -155,13 +155,14 @@ fun ReceiptScreen(state: HaulUiState, onDone: () -> Unit) {
                 receipt.confirmedNetLamports != null -> "${formatSolSigned(receipt.confirmedNetLamports / 1_000_000_000.0)} Reclaimed"
                 else -> "Awaiting Confirmation"
             }
+            val hasVerifiedClosureDetails = isConfirmed && !receipt.detailsRedacted
             val closureCountLabel = when {
-                isConfirmed -> "Closed"
+                hasVerifiedClosureDetails -> "Closed"
                 isFailed -> "Verified"
                 else -> "Requested"
             }
             val closureListLabel = when {
-                isConfirmed -> "CLOSED ACCOUNTS"
+                hasVerifiedClosureDetails -> "CLOSED ACCOUNTS"
                 isFailed -> "VERIFIED CLOSED ACCOUNTS"
                 else -> "REQUESTED ACCOUNTS (UNVERIFIED)"
             }

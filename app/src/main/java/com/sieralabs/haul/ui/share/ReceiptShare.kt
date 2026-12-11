@@ -48,15 +48,15 @@ private fun heroAmountText(receipt: ReceiptDto): String {
     return "$sign${String.format(Locale.US, "%.6f SOL", netSol)}"
 }
 
-private fun closuresLabel(receipt: ReceiptDto): String = when (receipt.status) {
-    "confirmed" -> "closed"
-    "failed" -> "verified closures"
+private fun closuresLabel(receipt: ReceiptDto): String = when {
+    receipt.status == "confirmed" && !receipt.detailsRedacted -> "closed"
+    receipt.status == "failed" -> "verified closures"
     else -> "requested closures"
 }
 
-private fun closuresMetricLabel(receipt: ReceiptDto): String = when (receipt.status) {
-    "confirmed" -> "Accounts Closed"
-    "failed" -> "Verified Closures"
+private fun closuresMetricLabel(receipt: ReceiptDto): String = when {
+    receipt.status == "confirmed" && !receipt.detailsRedacted -> "Accounts Closed"
+    receipt.status == "failed" -> "Verified Closures"
     else -> "Requested Closures"
 }
 

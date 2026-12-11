@@ -59,16 +59,25 @@ private val receiptPayloadJson = Json { ignoreUnknownKeys = true; explicitNulls 
 private fun mergeRedactedReceiptPayload(stored: ReceiptHistoryEntity, incoming: ReceiptHistoryEntity): ReceiptHistoryEntity {
     val storedReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), stored.payloadJson) }.getOrNull() ?: return incoming
     val incomingReceipt = runCatching { receiptPayloadJson.decodeFromString(ReceiptDto.serializer(), incoming.payloadJson) }.getOrNull() ?: return incoming
-    val mergedReceipt = incomingReceipt.copy(
-        accountsClosed = storedReceipt.accountsClosed,
-        retainedHoldings = storedReceipt.retainedHoldings,
-        grossReclaimLamports = incomingReceipt.grossReclaimLamports ?: storedReceipt.grossReclaimLamports,
-        detailsRedacted = false,
-    )
+    val canReuseVerifiedDetails = storedReceipt.status == "confirmed" && incomingReceipt.status == "confirmed"
+    val mergedReceipt = if (canReuseVerifiedDetails) {
+        incomingReceipt.copy(
+            accountsClosed = storedReceipt.accountsClosed,
+            retainedHoldings = storedReceipt.retainedHoldings,
+            grossReclaimLamports = incomingReceipt.grossReclaimLamports ?: storedReceipt.grossReclaimLamports,
+            detailsRedacted = false,
+        )
+    } else {
+        incomingReceipt.copy(
+            accountsClosed = emptyList(),
+            retainedHoldings = emptyList(),
+            detailsRedacted = true,
+        )
+    }
     return incoming.copy(
         accountsClosedCount = mergedReceipt.accountsClosed.size,
         payloadJson = receiptPayloadJson.encodeToString(ReceiptDto.serializer(), mergedReceipt),
-        detailsRedacted = false,
+        detailsRedacted = mergedReceipt.detailsRedacted,
     )
 }
 
