@@ -7,12 +7,18 @@
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  const heroSection = document.querySelector('.hero');
   let canvas = document.getElementById('haul-webgl-bg');
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.id = 'haul-webgl-bg';
     canvas.setAttribute('aria-hidden', 'true');
-    document.body.prepend(canvas);
+    if (heroSection) {
+      heroSection.prepend(canvas);
+      canvas.classList.add('in-hero');
+    } else {
+      document.body.prepend(canvas);
+    }
   }
 
   let renderer;
@@ -28,22 +34,30 @@
   }
 
   const THREE = window.THREE;
+  const getSize = () => {
+    if (heroSection) {
+      return {
+        w: Math.max(heroSection.clientWidth, 1),
+        h: Math.max(heroSection.clientHeight, 1),
+      };
+    }
+    return {
+      w: Math.max(window.innerWidth, 1),
+      h: Math.max(window.innerHeight, 1),
+    };
+  };
+
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const initSize = getSize();
   renderer.setPixelRatio(dpr);
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(initSize.w, initSize.h, false);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x070b12, 0.032);
+  scene.fog = new THREE.FogExp2(0x0b1a10, 0.028);
 
-  const camera = new THREE.PerspectiveCamera(
-    52,
-    window.innerWidth / Math.max(window.innerHeight, 1),
-    0.1,
-    120,
-  );
-  camera.position.set(0, 1.4, 15);
+  const camera = new THREE.PerspectiveCamera(50, initSize.w / initSize.h, 0.1, 120);
+  camera.position.set(0, 1.3, 15);
 
-  // Soft circular glow texture for points
   function createNodeTexture() {
     const c = document.createElement('canvas');
     c.width = 64;
@@ -51,17 +65,16 @@
     const ctx = c.getContext('2d');
     const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    grad.addColorStop(0.28, 'rgba(147, 197, 253, 0.72)');
-    grad.addColorStop(0.65, 'rgba(59, 130, 246, 0.18)');
-    grad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+    grad.addColorStop(0.3, 'rgba(166, 236, 126, 0.72)');
+    grad.addColorStop(0.68, 'rgba(78, 190, 70, 0.16)');
+    grad.addColorStop(1, 'rgba(78, 190, 70, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    return tex;
+    return new THREE.CanvasTexture(c);
   }
 
-  // 1. Subtle architectural banking wave terrain
-  const waveGeo = new THREE.PlaneGeometry(58, 34, 48, 28);
+  // 1. Calm architectural wireframe wave in forest-sage
+  const waveGeo = new THREE.PlaneGeometry(58, 34, 46, 26);
   waveGeo.rotateX(-Math.PI * 0.43);
   const wavePos = waveGeo.attributes.position;
   const baseY = new Float32Array(wavePos.count);
@@ -69,25 +82,25 @@
     baseY[i] = wavePos.getY(i);
   }
   const waveMat = new THREE.MeshBasicMaterial({
-    color: 0x3b82f6,
+    color: 0x52be48,
     wireframe: true,
     transparent: true,
-    opacity: 0.13,
+    opacity: 0.12,
   });
   const waveMesh = new THREE.Mesh(waveGeo, waveMat);
   waveMesh.position.set(0, -4.8, -6);
   scene.add(waveMesh);
 
-  // 2. Dual vault gyro rings behind the hero showcase
+  // 2. Dual orbital vault rings behind centered phone
   const ringGroup = new THREE.Group();
-  ringGroup.position.set(0, 0.5, -5.5);
+  ringGroup.position.set(0, 0.4, -5.5);
 
   const ringOuter = new THREE.Mesh(
-    new THREE.TorusGeometry(6.2, 0.025, 12, 120),
+    new THREE.TorusGeometry(6.2, 0.024, 12, 120),
     new THREE.MeshBasicMaterial({
-      color: 0x60a5fa,
+      color: 0x8ae065,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.2,
     }),
   );
   ringOuter.rotation.x = Math.PI * 0.38;
@@ -95,11 +108,11 @@
   ringGroup.add(ringOuter);
 
   const ringInner = new THREE.Mesh(
-    new THREE.TorusGeometry(4.4, 0.018, 10, 96),
+    new THREE.TorusGeometry(4.3, 0.016, 10, 96),
     new THREE.MeshBasicMaterial({
-      color: 0x94a3b8,
+      color: 0xd9f99d,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.14,
     }),
   );
   ringInner.rotation.x = -Math.PI * 0.3;
@@ -107,21 +120,21 @@
   ringGroup.add(ringInner);
   scene.add(ringGroup);
 
-  // 3. Multi-depth parallax particle field
-  const PARTICLE_COUNT = 260;
+  // 3. Soft sage + ivory depth particles
+  const PARTICLE_COUNT = 220;
   const pGeo = new THREE.BufferGeometry();
   const pPositions = new Float32Array(PARTICLE_COUNT * 3);
   const pColors = new Float32Array(PARTICLE_COUNT * 3);
-  const cSapphire = new THREE.Color(0x3b82f6);
-  const cIce = new THREE.Color(0x93c5fd);
-  const cPlatinum = new THREE.Color(0xe2e8f0);
+  const cSage = new THREE.Color(0x52be48);
+  const cPistachio = new THREE.Color(0xa6ec7e);
+  const cIvory = new THREE.Color(0xf1f5f9);
 
   for (let i = 0; i < PARTICLE_COUNT; i++) {
     const i3 = i * 3;
     pPositions[i3] = (Math.random() - 0.5) * 44;
     pPositions[i3 + 1] = (Math.random() - 0.5) * 26;
-    pPositions[i3 + 2] = (Math.random() - 0.5) * 26 - 3;
-    const tone = i % 5 === 0 ? cPlatinum : i % 2 === 0 ? cIce : cSapphire;
+    pPositions[i3 + 2] = (Math.random() - 0.5) * 24 - 3;
+    const tone = i % 5 === 0 ? cIvory : i % 2 === 0 ? cPistachio : cSage;
     pColors[i3] = tone.r;
     pColors[i3 + 1] = tone.g;
     pColors[i3 + 2] = tone.b;
@@ -130,11 +143,11 @@
   pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
 
   const pMat = new THREE.PointsMaterial({
-    size: 0.26,
+    size: 0.25,
     map: createNodeTexture(),
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.65,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -166,11 +179,10 @@
   );
 
   window.addEventListener('resize', () => {
-    const w = window.innerWidth;
-    const h = Math.max(window.innerHeight, 1);
-    camera.aspect = w / h;
+    const sz = getSize();
+    camera.aspect = sz.w / sz.h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(sz.w, sz.h, false);
   });
 
   const clock = new THREE.Clock();
@@ -186,30 +198,28 @@
     );
     const scrollProgress = Math.min(Math.max(curScroll / maxDoc, 0), 1);
 
-    // Subtle ocean-like algorithmic wave across horizon mesh
     for (let i = 0; i < wavePos.count; i++) {
       const x = wavePos.getX(i);
       const z = wavePos.getZ(i);
       const ripple =
-        Math.sin(x * 0.24 + elapsed * 0.55) * 0.36 +
-        Math.cos(z * 0.32 + elapsed * 0.42) * 0.28;
+        Math.sin(x * 0.24 + elapsed * 0.55) * 0.34 +
+        Math.cos(z * 0.32 + elapsed * 0.42) * 0.26;
       wavePos.setY(i, baseY[i] + ripple);
     }
     wavePos.needsUpdate = true;
 
-    // Gentle parallax motion
-    camera.position.x = curX * 1.15;
-    camera.position.y = 1.4 - curY * 0.65 - scrollProgress * 1.4;
-    camera.position.z = 15 - scrollProgress * 3.8;
-    camera.lookAt(0, -scrollProgress * 1.2, -4);
+    camera.position.x = curX * 1.1;
+    camera.position.y = 1.3 - curY * 0.6 - scrollProgress * 1.2;
+    camera.position.z = 15 - scrollProgress * 2.8;
+    camera.lookAt(0, -scrollProgress * 0.9, -4);
 
-    ringGroup.rotation.y = elapsed * 0.08 + curX * 0.25;
-    ringGroup.rotation.x = curY * 0.16 + scrollProgress * 0.45;
-    ringOuter.rotation.z = elapsed * 0.05;
-    ringInner.rotation.y = -elapsed * 0.07;
+    ringGroup.rotation.y = elapsed * 0.07 + curX * 0.24;
+    ringGroup.rotation.x = curY * 0.14 + scrollProgress * 0.4;
+    ringOuter.rotation.z = elapsed * 0.045;
+    ringInner.rotation.y = -elapsed * 0.065;
 
-    particles.rotation.y = elapsed * 0.022 + curX * 0.08;
-    particles.rotation.x = curY * 0.05 + scrollProgress * 0.18;
+    particles.rotation.y = elapsed * 0.02 + curX * 0.07;
+    particles.rotation.x = curY * 0.045 + scrollProgress * 0.16;
 
     renderer.render(scene, camera);
   }

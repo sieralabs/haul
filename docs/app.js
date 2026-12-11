@@ -23,13 +23,20 @@
     });
   }
 
-  // 2. Navbar Scroll State & Progress Hairline
+  // 2. Navbar Scroll State & Adaptive Light/Dark Section Contrast + Progress Hairline
   const navbar = document.querySelector('.navbar');
+  const heroSection = document.querySelector('.hero');
   const scrollProgressEl = document.getElementById('scrollProgress');
   function updateNavChrome() {
     const y = window.scrollY || 0;
     if (navbar) {
       navbar.classList.toggle('scrolled', y > 18);
+      if (heroSection) {
+        const heroBottom = heroSection.offsetTop + heroSection.offsetHeight;
+        navbar.classList.toggle('on-light', y > heroBottom - 90);
+      } else {
+        navbar.classList.remove('on-light');
+      }
     }
     if (scrollProgressEl) {
       const maxDoc = Math.max(
@@ -88,7 +95,7 @@
     const netLamports = Math.max(0, grossLamports - feeLamports);
 
     if (accountCountEl) accountCountEl.textContent = String(accounts);
-    if (netSolOut) netSolOut.textContent = `+${formatSol(netSolOut ? netLamports : 0)} SOL`;
+    if (netSolOut) netSolOut.textContent = `+${formatSol(netLamports)} SOL`;
     if (grossSolOut) grossSolOut.textContent = `${formatSol(grossLamports)} SOL`;
     if (feeSolOut) feeSolOut.textContent = `${formatSol(feeLamports)} SOL`;
     if (batchCountOut) {
@@ -147,8 +154,16 @@
       });
   }
 
-  // 7. Smooth Scroll Reveal & Stagger
-  const revealEls = document.querySelectorAll('.reveal');
+  // 7. Smooth Scroll Reveal & Stagger (resilient to fast jumps & deep anchors)
+  const revealEls = Array.from(document.querySelectorAll('.reveal'));
+  function revealVisibleInViewport() {
+    const thresholdY = Math.max(window.innerHeight, 1) * 0.98;
+    for (const el of revealEls) {
+      if (!el.classList.contains('visible') && el.getBoundingClientRect().top <= thresholdY) {
+        el.classList.add('visible');
+      }
+    }
+  }
   if (!prefersReduced && 'IntersectionObserver' in window) {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -159,9 +174,11 @@
           }
         });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -30px 0px' },
+      { threshold: 0.01, rootMargin: '120px 0px 120px 0px' },
     );
     revealEls.forEach((el) => observer.observe(el));
+    window.addEventListener('scroll', revealVisibleInViewport, { passive: true });
+    revealVisibleInViewport();
   } else {
     revealEls.forEach((el) => el.classList.add('visible'));
   }
