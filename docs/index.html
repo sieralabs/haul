@@ -547,7 +547,7 @@
           </div>
 
           <div class="verify-cmd">
-            <code id="verifyCommand">bash -c 'd="$(mktemp -d)"; curl -fsSL https://raw.githubusercontent.com/sieralabs/haul/274a4c50c7c2181dbb466ddff62ce48a6ee4ae60/scripts/verify-apk-no-secrets.sh -o "$d/verify.sh" &amp;&amp; bash "$d/verify.sh" "$1"; rc=$?; rm -rf "$d"; exit $rc' _ ~/Downloads/app-release.apk</code>
+            <code id="verifyCommand">bash -c 'd="$(mktemp -d)" || exit 1; curl -fsSL https://raw.githubusercontent.com/sieralabs/haul/274a4c50c7c2181dbb466ddff62ce48a6ee4ae60/scripts/verify-apk-no-secrets.sh -o "$d/verify.sh" &amp;&amp; printf "%s  %s\n" "a8f9336ebfba92d406d49d6a307cb894d60f766017b71a44441b4fc7cfdeb3e2" "$d/verify.sh" | sha256sum -c - &amp;&amp; bash "$d/verify.sh" "$1"; rc=$?; rm -rf "$d"; exit $rc' _ ~/Downloads/app-release.apk</code>
             <button type="button" class="copy-btn" id="copyVerifyBtn">Copy Audit Command</button>
           </div>
         </div>
