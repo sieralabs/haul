@@ -1,4 +1,4 @@
-import Fastify, { FastifyInstance } from 'fastify';
+import Fastify, { FastifyInstance, LogController } from 'fastify';
 import { ZodError } from 'zod';
 import type { AppConfig } from './config.js';
 import { CoinGeckoClient } from './clients/coingecko.js';
@@ -30,7 +30,7 @@ export interface BackendServices {
 export function buildServer(config: AppConfig, db = new HaulDatabase(config.DATABASE_PATH)): BackendServices {
   const app = Fastify({
     logger: config.NODE_ENV !== 'test',
-    disableRequestLogging: config.NODE_ENV === 'production',
+    logController: new LogController({ disableRequestLogging: config.NODE_ENV === 'production' }),
     trustProxy: (config.TRUST_PROXY_CIDRS ?? '127.0.0.1,::1,172.18.0.0/16').split(',').map((cidr) => cidr.trim()).filter(Boolean),
   });
   const coingecko = new CoinGeckoClient(config);

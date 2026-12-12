@@ -168,7 +168,7 @@
           </a>
           <a class="partner-item" href="https://solana.com" target="_blank" rel="noopener noreferrer">
             <img src="assets/brand/solana-mark.png" alt="Solana" width="20" height="20" />
-            <span>Solana Mainnet</span>
+            <span>Solana RPC + MWA</span>
           </a>
           <a class="partner-item" href="https://solanamobile.com" target="_blank" rel="noopener noreferrer">
             <span>Seeker Mobile Stack</span>
@@ -242,7 +242,7 @@
               <span class="section-tag">Interactive SPL Rent Estimator</span>
               <h2 class="section-title">How much SOL is locked in your wallet?</h2>
               <p class="section-desc" style="margin-bottom: 22px;">
-                Every SPL &amp; Token-2022 token account locks <strong>2,039,280 lamports</strong> (~0.002039 SOL). Batches cap at 12 accounts per tx with a 5,000 lamport base fee.
+                Standard 165-byte SPL token accounts lock <strong>2,039,280 lamports</strong> (~0.002039 SOL); Token-2022 extension accounts lock slightly more (e.g., 2,136,720 lamports). Batches cap at 12 accounts per tx with a 5,000 lamport base fee.
               </p>
 
               <div class="slider-row">
@@ -291,7 +291,7 @@
           <span class="section-tag">Live Android Build</span>
           <h2 class="section-title">Captured directly from the native Seeker app.</h2>
           <p class="section-desc">
-            Real Mainnet telemetry rendered in Kotlin &amp; Jetpack Compose—with Watch Mode and live notification preview for instant review.
+            Read-only Mainnet wallet telemetry rendered in Kotlin &amp; Jetpack Compose—paired with Devnet-verified MWA cleanup execution, Watch Mode, and arrival alert previews.
           </p>
         </div>
 
@@ -547,7 +547,7 @@
           </div>
 
           <div class="verify-cmd">
-            <code id="verifyCommand">cd /path/to/haul && bash scripts/verify-apk-no-secrets.sh ~/Downloads/app-release.apk</code>
+            <code id="verifyCommand">curl -sSL https://raw.githubusercontent.com/sieralabs/haul/main/scripts/verify-apk-no-secrets.sh | bash -s -- ~/Downloads/app-release.apk</code>
             <button type="button" class="copy-btn" id="copyVerifyBtn">Copy Audit Command</button>
           </div>
         </div>
