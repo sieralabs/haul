@@ -1283,6 +1283,9 @@ input[type="range"] {
     align-items: stretch;
     padding: 14px;
     gap: 6px;
+    max-height: calc(100vh - 88px);
+    max-height: calc(100dvh - 88px);
+    overflow-y: auto;
     border-radius: var(--radius-lg);
     background: #08150d;
     backdrop-filter: none;
