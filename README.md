@@ -1,8 +1,8 @@
-<div align="center">
+https://github.com/user-attachments/assets/fcd05160-2f5a-4f84-b509-cd4eade1153f
 
-<a href="https://haul.sieralabs.com">
-  <img src="docs/screenshots/haul-banner.png" alt="HAUL — Seeker Vault Inbox for Solana Mobile" width="100%" />
-</a>
+<p align="center">Also on YouTube: <a href="https://youtu.be/rsN4pkt0jxA">https://youtu.be/rsN4pkt0jxA</a></p>
+
+<div align="center">
 
 <h1>HAUL — Seeker Vault Inbox</h1>
 
