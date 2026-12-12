@@ -24,3 +24,6 @@ android/local.properties
 *.keystore
 release-keystore.jks
 android/release-keystore.jks
+
+# Internal work log, never published
+RUNBOOK.md
