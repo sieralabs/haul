@@ -212,6 +212,8 @@ haul/
 ### 1. Backend Proxy (Node.js 22+)
 
 ```bash
+git clone https://github.com/sieralabs/haul.git
+cd haul
 cp .env.example backend/.env
 # Set COINGECKO_API_KEY and HELIUS_API_KEY in backend/.env; never commit secrets.
 
