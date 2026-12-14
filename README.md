@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/fcd05160-2f5a-4f84-b509-cd4eade1153f
   <a href="https://www.coingecko.com/en/api"><img src="https://img.shields.io/badge/Data-CoinGecko_Pro_API-8DC63F?style=flat-square&logo=coingecko&logoColor=white" alt="CoinGecko Pro API" /></a>
   <a href="https://solanamobile.com"><img src="https://img.shields.io/badge/Solana_Mobile-Seeker_MWA_%2B_Token--2022-9945FF?style=flat-square&logo=solana&logoColor=white" alt="Solana Mobile Seeker" /></a>
   <a href="https://superteam.fun"><img src="https://img.shields.io/badge/Track-Superteam_x_CoinGecko_Long_Tail-ff9640?style=flat-square" alt="Superteam x CoinGecko Track" /></a>
-  <a href="#verify--tests"><img src="https://img.shields.io/badge/Tests-22_Backend_Vitest_Passing_%2B_20_Android_CI-10b981?style=flat-square" alt="Automated Tests" /></a>
+  <a href="#verify--tests"><img src="https://img.shields.io/badge/Tests-25_Backend_Vitest_Passing_%2B_20_Android_CI-10b981?style=flat-square" alt="Automated Tests" /></a>
   <a href="app/build.gradle.kts"><img src="https://img.shields.io/badge/Stack-Kotlin_Compose_%2B_Fastify_TS-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin + Fastify Stack" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License: MIT" /></a>
 </p>
@@ -198,7 +198,7 @@ haul/
 │   │   ├── http/                              # privacy.ts, session.ts
 │   │   ├── db/database.ts                     # SQLite tables (events, snapshots, pins, sessions, receipts, nonces, webhooks)
 │   │   └── server.ts & index.ts               # Fastify entry point + static docs router
-│   └── test/                                  # core.test.ts (13 tests) & server.test.ts (9 tests)
+│   └── test/                                  # core.test.ts (16 tests) & server.test.ts (9 tests)
 ├── docs/                                      # Finora-styled landing + 10-slide pitch.html + Three.js bg3d.js + live APK videos
 ├── deploy/                                    # haul-backend.service & traefik-haul.yaml.example
 ├── scripts/verify-apk-no-secrets.sh           # Binary grep gate ensuring 0 API-key patterns in APKs
@@ -215,7 +215,8 @@ haul/
 git clone https://github.com/sieralabs/haul.git
 cd haul
 cp .env.example backend/.env
-# Set COINGECKO_API_KEY and HELIUS_API_KEY in backend/.env; never commit secrets.
+# Set non-empty COINGECKO_API_KEY and HELIUS_API_KEY in backend/.env before starting the live proxy;
+# offline unit/integration suites (`npm --workspace backend test`, `./gradlew testDebugUnitTest`) need zero keys.
 
 npm install --workspace backend --include-workspace-root=false
 npm --workspace backend run dev
@@ -257,7 +258,7 @@ Served automatically on `https://haul.sieralabs.com` (`/`, `/pitch`, `/assets/*`
 ## Verify & Tests
 
 ```bash
-# Backend TypeScript check, Vitest suite (22 tests), and build
+# Backend TypeScript check, Vitest suite (25 tests), and build
 npm --workspace backend run typecheck
 npm --workspace backend test
 npm --workspace backend run build
